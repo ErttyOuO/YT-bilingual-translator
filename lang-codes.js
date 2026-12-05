@@ -54,7 +54,7 @@
   };
 
   const PROVIDER_FAMILY = {
-    'google-free': 'google', 'google-dict': 'google', 'cloud-v2': 'google', 'cloud-v3-proxy': 'google',
+    'google-dict': 'google', 'cloud-v2': 'google', 'cloud-v3-proxy': 'google',
     'microsoft-azure': 'microsoft', 'lingva': 'lingva', 'libretranslate': 'libretranslate', 'mymemory': 'mymemory',
     'deepl': 'deepl', 'bergamot': 'bergamot'
   };

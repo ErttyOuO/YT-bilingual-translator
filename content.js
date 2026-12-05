@@ -7,6 +7,7 @@
 
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
+    youtubeEnabled: true,
     uiLanguage: 'zh-TW',
     targetLang: 'zh-TW',
     showOriginal: true,
@@ -20,6 +21,7 @@
     sourceLang: 'auto',
     debug: false,
     translationProvider: 'auto-free',
+    qwenWaitForSubtitles: false,
     googleCloudApiKey: '',
     cloudV3ProxyUrl: '',
     libreTranslateUrl: 'https://libretranslate.com',
@@ -56,9 +58,14 @@
   const PREFETCH_AHEAD_BASE_MS = 90000;
   const PREFETCH_AHEAD_MAX_MS = 150000;
   const PREFETCH_RATE_EXTRA_PER_1X_MS = 60000;
-  const PREFETCH_AHEAD_MIN_COUNT = 16;
-  const PREFETCH_AHEAD_MAX_COUNT = 100;
   const PREFETCH_DEBOUNCE_MS = 80;
+  const PREFETCH_FIRST_FUTURE_CUE = 5;
+  const PREFETCH_LEAD_BATCH_SIZE = 3;
+  const PREFETCH_BACKFILL_LEAD_MS = 1500;
+  const SUBTITLE_WAIT_AHEAD_SECONDS = 6;
+  const SUBTITLE_CATCH_UP_MS = 15000;
+  const SUBTITLE_TRACK_TIMEOUT_MS = 8000;
+  const SUBTITLE_WAIT_TIMEOUT_MS = 10000;
   const PREFETCH_RETRY_DELAYS_MS = Object.freeze([2000, 5000, 15000]);
   const DISPLAY_RETRY_DELAYS_MS = Object.freeze([1500, 4000]);
   const TRANSCRIPT_TIMEOUT_MS = 8000;
@@ -164,12 +171,18 @@
     transcriptTrackLang: '',
     transcriptIsAuto: false,
     currentStableCaptionKey: '',
-    transcriptPrefetchedKeys: new Set(),
     transcriptPrefetchingKeys: new Set(),
     transcriptPrefetchRetryAfter: new Map(),
     transcriptPrefetchRetryAttempts: new Map(),
     prefetchTimer: null,
     prefetchGeneration: 0,
+    prefetchLeadStart: null,
+    prefetchLeadReady: false,
+    prefetchError: '',
+    subtitleWait: null,
+    subtitleWaitResuming: null,
+    subtitlePlaybackStartedId: null,
+    subtitleSkipUntilMs: 0,
     playbackTimer: null,
     playerToggleTimer: null,
     visibleBufferText: '',
@@ -240,13 +253,15 @@
     return normalizeText(text);
   };
 
-  const makeDisplayTranslationKey = (text) => `${CAPTION_SOURCE_LANG}|${getCaptionTargetLang()}|${normalizeTranslationKeyText(text)}`;
+  const makeDisplayTranslationKey = (text) => JSON.stringify([
+    getCaptionSourceLanguage() || CAPTION_SOURCE_LANG, getCaptionTargetLang(), normalizeTranslationKeyText(text)
+  ]);
 
-  const cacheDisplayTranslation = (text, translatedText) => {
+  const cacheDisplayTranslation = (text, translatedText, key = makeDisplayTranslationKey(text)) => {
     const original = normalizeText(text);
     const translated = normalizeText(translatedText);
     if (!original || !translated) return;
-    state.displayTranslationCache.set(makeDisplayTranslationKey(original), translated);
+    state.displayTranslationCache.set(key, translated);
     if (state.displayTranslationCache.size > 900) {
       const first = state.displayTranslationCache.keys().next().value;
       state.displayTranslationCache.delete(first);
@@ -383,8 +398,38 @@
     return !currentVideoId || !state.pageVideoId || currentVideoId === state.pageVideoId;
   };
 
+  const getTrackParams = (track) => {
+    try {
+      return track?.baseUrl ? new URL(track.baseUrl).searchParams : null;
+    } catch (_error) {
+      return null;
+    }
+  };
+
+  const getTrackTranslationLanguage = (track) => {
+    const language = track?.translationLanguage;
+    return (typeof language === 'string' ? language : language?.languageCode) || getTrackParams(track)?.get('tlang') || '';
+  };
+
+  const getTrackSelectionKey = (track) => {
+    const params = getTrackParams(track);
+    if (!track?.languageCode && !track?.vssId && !track?.vss_id && !track?.id && !params) return '';
+    return JSON.stringify([
+      track.vssId || track.vss_id || track.id || '', track.languageCode || params?.get('lang') || '',
+      track.kind || params?.get('kind') || '', params?.get('name') || '', getTrackTranslationLanguage(track)
+    ]);
+  };
+
   const hasPageSelectedTrackForCurrentVideo = () => {
-    return !!(state.pageSelectedTrack?.baseUrl && pageBridgeMatchesCurrentVideo());
+    const track = state.pageSelectedTrack;
+    return !!((track?.languageCode || track?.vssId || track?.vss_id || track?.id || track?.baseUrl) && pageBridgeMatchesCurrentVideo());
+  };
+
+  const getCaptionSourceLanguage = () => {
+    if (state.transcriptTrackLang) return state.transcriptTrackLang;
+    if (!hasPageSelectedTrackForCurrentVideo()) return '';
+    const track = state.pageSelectedTrack;
+    return getTrackTranslationLanguage(track) || track.languageCode || getTrackParams(track)?.get('lang') || '';
   };
 
   const refreshPagePlayerDataSoon = () => {
@@ -395,15 +440,18 @@
     requestPagePlayerData().then(() => scheduleCaptionRead()).catch((error) => log('bridge refresh failed', error));
   };
 
+  const isYouTubeBilingualEnabled = () => !!state.settings.enabled && state.settings.youtubeEnabled !== false;
+
   const updatePlayerToggleState = () => {
     const button = state.playerToggleButton;
     if (!button || !button.isConnected) return;
-    const enabled = !!state.settings.enabled;
+    const enabled = !!isYouTubeBilingualEnabled();
     button.classList.toggle('ytbbi-player-toggle-on', enabled);
     button.classList.toggle('ytbbi-player-toggle-off', !enabled);
     button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    button.title = enabled ? t('playerToggleOnTitle') : t('playerToggleOffTitle');
-    button.setAttribute('aria-label', enabled ? t('playerToggleOnTitle') : t('playerToggleOffTitle'));
+    button.disabled = !state.settings.enabled;
+    button.title = button.disabled ? t('globalSwitchOff') : t(enabled ? 'playerToggleOnTitle' : 'playerToggleOffTitle');
+    button.setAttribute('aria-label', button.title);
   };
 
   const CAPTION_BUTTON_SELECTORS = [
@@ -491,8 +539,6 @@
   };
 
   const isNativeCaptionActive = () => {
-    if (hasPageSelectedTrackForCurrentVideo()) return true;
-
     const button = getNativeCaptionButton();
     if (button) {
       const ariaPressed = String(button.getAttribute('aria-pressed') || '').toLowerCase();
@@ -503,6 +549,8 @@
       if (/captions?\s+on|subtitles?\s+on|字幕\/?cc 已開啟|字幕已開啟/.test(label)) return true;
       if (/captions?\s+off|subtitles?\s+off|字幕\/?cc 已關閉|字幕已關閉/.test(label)) return false;
     }
+
+    if (hasPageSelectedTrackForCurrentVideo()) return true;
 
     const activeVideo = selectActiveVideoElement();
     try {
@@ -531,10 +579,17 @@
     // If captions were active and then become inactive on the same video, treat
     // that as a user choice. Do not keep forcing CC back on until a new video is
     // loaded.
-    if (!active && state.lastKnownNativeCaptionActive && key) {
-      state.nativeCaptionUserDisabledVideoId = key;
-    }
+    const wasActive = state.lastKnownNativeCaptionActive;
     state.lastKnownNativeCaptionActive = !!active;
+    if (!active && wasActive && key) {
+      state.nativeCaptionUserDisabledVideoId = key;
+      resetTranscriptState({ stopActive: true });
+      state.displayTranslationInflight.clear();
+    } else if (active && key && state.nativeCaptionUserDisabledVideoId === key) {
+      state.nativeCaptionUserDisabledVideoId = '';
+      scheduleCaptionRead();
+      scheduleUpcomingPrefetch('', { immediate: true });
+    }
   };
 
   const maybeAutoEnableNativeCaptions = () => {
@@ -563,11 +618,12 @@
 
   const shouldBlockOverlayBecauseNativeCaptionsOff = () => {
     if (!isSupportedVideoPage()) return true;
-    if (!state.settings.requireNativeCaptions) return false;
-
     const active = isNativeCaptionActive();
     observeNativeCaptionState(active);
     if (active) return false;
+    const key = getNativeCaptionVideoKey();
+    if (key && state.nativeCaptionUserDisabledVideoId === key) return true;
+    if (!state.settings.requireNativeCaptions) return false;
 
     refreshPagePlayerDataSoon();
     maybeAutoEnableNativeCaptions();
@@ -577,7 +633,7 @@
     return !activeAfterAttempt;
   };
 
-  const clearCaptionDisplayState = () => {
+  const clearCaptionDisplayState = (clearCommitted = false) => {
     state.requestSeq += 1;
     clearTimeout(state.translationRetryTimer);
     state.translationRetryAfter = 0;
@@ -590,10 +646,13 @@
     state.lastRenderedTranslation = '';
     state.lastRenderedStatus = '';
     clearTimeout(state.translationStatusTimer);
-    resetVisibleBufferState(false);
+    resetVisibleBufferState(clearCommitted);
     state.originalEl?.replaceChildren?.();
     if (state.translationEl) state.translationEl.textContent = '';
-    if (state.statusEl) state.statusEl.textContent = '';
+    if (state.statusEl) {
+      state.statusEl.textContent = '';
+      state.statusEl.style.display = 'none';
+    }
     hideOverlay(true);
   };
 
@@ -621,16 +680,10 @@
   };
 
   const setBilingualModeEnabled = async (enabled) => {
+    if (!state.settings.enabled) return;
     const next = !!enabled;
-    state.settings = {
-      ...state.settings,
-      enabled: next,
-      // When the bilingual overlay is enabled, hide YouTube native captions so
-      // users do not see duplicated subtitles. When disabled, restore native
-      // captions immediately so the normal YouTube CC experience remains.
-      hideNativeCaptions: next
-    };
-    await storageSet({ enabled: next, hideNativeCaptions: next });
+    state.settings = { ...state.settings, youtubeEnabled: next };
+    await storageSet({ youtubeEnabled: next });
     applySettingsToDom();
     updatePlayerToggleState();
     state.requestSeq += 1;
@@ -649,7 +702,7 @@
   };
 
   const toggleBilingualMode = async () => {
-    await setBilingualModeEnabled(!state.settings.enabled);
+    await setBilingualModeEnabled(!isYouTubeBilingualEnabled());
   };
 
   const clearShortsToggleHost = () => {
@@ -658,6 +711,8 @@
   };
 
   const deactivateForUnsupportedPage = () => {
+    finishSubtitleWait(false);
+    state.subtitlePlaybackStartedId = null;
     clearTimeout(state.textTimer);
     state.textTimer = null;
     clearTimeout(state.playerToggleTimer);
@@ -937,7 +992,7 @@
 
     document.documentElement.classList.toggle(
       'ytbbi-hide-native-captions',
-      !!state.settings.enabled && isSupportedVideoPage()
+      !!isYouTubeBilingualEnabled() && isSupportedVideoPage()
     );
 
     document.documentElement.classList.toggle(
@@ -1005,9 +1060,9 @@
 
     const originalText = normalizeText(original);
     const translationText = normalizeText(translation);
-    const statusText = normalizeText(status);
+    const statusText = state.settings.showTranslation ? normalizeText(status) : '';
     const signature = [
-      state.settings.enabled ? '1' : '0',
+      isYouTubeBilingualEnabled() ? '1' : '0',
       state.settings.showOriginal ? '1' : '0',
       state.settings.showTranslation ? '1' : '0',
       originalText,
@@ -1052,13 +1107,13 @@
       (state.settings.showTranslation && translationText) ||
       statusText;
 
-    overlay.classList.toggle('ytbbi-visible', !!state.settings.enabled && !!hasVisibleText);
+    overlay.classList.toggle('ytbbi-visible', !!isYouTubeBilingualEnabled() && !!hasVisibleText);
     scheduleOverlayGeometryUpdate();
   };
 
   const setOverlayInteractionActive = (active) => {
     clearTimeout(state.overlayInteractionTimer);
-    state.overlayInteractionActive = !!active && !!state.settings.enabled && isSupportedVideoPage();
+    state.overlayInteractionActive = !!active && !!isYouTubeBilingualEnabled() && isSupportedVideoPage();
     state.overlay?.classList.toggle('ytbbi-interacting', state.overlayInteractionActive);
 
     if (state.overlayInteractionActive) {
@@ -1068,7 +1123,7 @@
         state.lastRenderedTranslation ||
         state.lastRenderedStatus
       );
-      if (state.settings.enabled && hasRenderedText) {
+      if (isYouTubeBilingualEnabled() && hasRenderedText) {
         state.overlay?.classList.add('ytbbi-visible');
       }
     }
@@ -1597,22 +1652,23 @@
     }
   };
 
-  const invalidateUpcomingPrefetch = () => {
+  const invalidateUpcomingPrefetch = ({ stopActive = false } = {}) => {
     state.prefetchGeneration += 1;
+    state.prefetchLeadStart = null;
+    state.prefetchLeadReady = false;
+    state.prefetchError = '';
     state.transcriptPrefetchingKeys.clear();
     clearTimeout(state.prefetchTimer);
     state.prefetchTimer = null;
-    sendMessage({ type: 'YTBBI_CANCEL_PREFETCH', contextId: `${getVideoId()}|${state.prefetchGeneration}` }).catch(() => undefined);
+    sendMessage({ type: 'YTBBI_CANCEL_PREFETCH', contextId: `${getVideoId()}|${state.prefetchGeneration}`, stopActive }).catch(() => undefined);
   };
 
-  const resetTranscriptState = () => {
-    state.requestSeq += 1;
-    state.lastCaptionText = '';
-    state.lastTranslatedText = '';
+  const resetTranscriptState = ({ stopActive = false } = {}) => {
+    clearCaptionDisplayState(true);
     state.transcriptFetchController?.abort();
     state.transcriptFetchController = null;
     state.transcriptRetryAfter = 0;
-    invalidateUpcomingPrefetch();
+    invalidateUpcomingPrefetch({ stopActive });
     state.transcriptKey = '';
     state.transcriptLoadingKey = '';
     state.transcriptLoadStartedAt = 0;
@@ -1622,23 +1678,12 @@
     state.transcriptVideoId = '';
     state.transcriptTrackLang = '';
     state.transcriptIsAuto = false;
+    state.subtitleSkipUntilMs = 0;
     state.currentStableCaptionKey = '';
-    state.transcriptPrefetchedKeys = new Set();
     state.transcriptPrefetchingKeys = new Set();
     state.transcriptPrefetchRetryAfter = new Map();
     state.transcriptPrefetchRetryAttempts = new Map();
     state.lastTranscriptIndex = -1;
-    state.lastOverlaySignature = '';
-    state.lastRenderedOriginal = '';
-    state.lastRenderedTranslation = '';
-    state.lastRenderedStatus = '';
-    clearTimeout(state.translationStatusTimer);
-    clearTimeout(state.translationRetryTimer);
-    state.translationRetryAfter = 0;
-    state.translationRetryAttempts = 0;
-    clearTimeout(state.prefetchTimer);
-    state.prefetchTimer = null;
-    resetVisibleBufferState();
   };
 
   const detectCaptionLanguage = (text) => {
@@ -1671,16 +1716,19 @@
 
       if (message.type === 'YTBBI_BRIDGE_PLAYER_DATA') {
         const previousVideoId = state.pageVideoId;
-        const previousSelectedKey = state.pageSelectedTrack?.baseUrl || '';
+        const previousSelectedKey = getTrackSelectionKey(state.pageSelectedTrack);
         state.pageVideoId = normalizeText(message.videoId || message.playerResponse?.videoDetails?.videoId || '');
         state.pagePlayerResponse = message.playerResponse ? cloneJson(message.playerResponse) : null;
         state.pageSelectedTrack = message.selectedTrack ? cloneJson(message.selectedTrack) : null;
         state.pageAudioTrack = message.audioTrack ? cloneJson(message.audioTrack) : null;
 
-        const selectedKey = state.pageSelectedTrack?.baseUrl || '';
-        if ((state.pageVideoId && previousVideoId && state.pageVideoId !== previousVideoId) || selectedKey !== previousSelectedKey) {
-          scheduleCaptionRead();
+        const selectedKey = getTrackSelectionKey(state.pageSelectedTrack);
+        if (selectedKey !== previousSelectedKey && pageBridgeMatchesCurrentVideo()) {
+          resetTranscriptState();
+          state.lookupAbortSeq += 1;
+          closeLookupPopover();
         }
+        if (state.pageVideoId !== previousVideoId || selectedKey !== previousSelectedKey) scheduleCaptionRead();
 
         if (message.requestId && state.bridgeRequests.has(message.requestId)) {
           state.bridgeRequests.get(message.requestId)({
@@ -1845,19 +1893,26 @@
   const getCaptionTracks = () => {
     const response = getInitialPlayerResponse();
     const tracks = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-    const list = Array.isArray(tracks) ? tracks.filter((track) => track?.baseUrl) : [];
-    if (hasPageSelectedTrackForCurrentVideo() && !list.some((track) => track.baseUrl === state.pageSelectedTrack.baseUrl)) {
-      list.unshift(state.pageSelectedTrack);
-    }
-    return list;
+    return Array.isArray(tracks) ? tracks.filter((track) => track?.baseUrl) : [];
   };
 
   const chooseCaptionTrack = (tracks, captionText) => {
-    if (!tracks.length) return null;
     if (hasPageSelectedTrackForCurrentVideo()) {
-      const selected = tracks.find((track) => track.baseUrl === state.pageSelectedTrack.baseUrl) || state.pageSelectedTrack;
-      if (selected?.baseUrl) return selected;
+      const selection = state.pageSelectedTrack;
+      const id = selection.vssId || selection.vss_id || selection.id;
+      const matchesLanguage = (track) => track.languageCode === selection.languageCode;
+      const track = selection.baseUrl ? selection
+        : (id && tracks.find((track) => track.vssId === id || track.vss_id === id || track.id === id))
+          || tracks.find((track) => matchesLanguage(track) && (track.kind || '') === (selection.kind || ''))
+          || (!selection.kind && tracks.find(matchesLanguage));
+      if (!track?.baseUrl) return null;
+      const translated = getTrackTranslationLanguage(selection);
+      if (!translated) return track;
+      const url = new URL(track.baseUrl);
+      url.searchParams.set('tlang', translated);
+      return { ...track, baseUrl: url.toString() };
     }
+    if (!tracks.length) return null;
     const detected = detectCaptionLanguage(captionText);
     const normalizedDetected = detected.split('-')[0];
 
@@ -2265,6 +2320,7 @@
 
   const fetchTranscriptCues = async (track, signal) => {
     const attempts = [];
+    const trackParams = getTrackParams(track);
     try {
       const url = addTimedtextTokenHints(new URL(track.baseUrl));
       url.searchParams.set('fmt', 'json3');
@@ -2278,7 +2334,8 @@
         const url = new URL(observed);
         if (url.searchParams.get('v') !== getVideoId()) continue;
         if (url.searchParams.get('lang') && track.languageCode && url.searchParams.get('lang') !== track.languageCode) continue;
-        if ((url.searchParams.get('kind') || '') !== (track.kind || '')) continue;
+        if ((url.searchParams.get('kind') || '') !== (track.kind || trackParams?.get('kind') || '')) continue;
+        if (url.searchParams.get('tlang') !== trackParams?.get('tlang') || url.searchParams.get('name') !== trackParams?.get('name')) continue;
         url.searchParams.set('fmt', 'json3');
         if (track.languageCode && !url.searchParams.get('lang')) url.searchParams.set('lang', track.languageCode);
         attempts.push(url.toString());
@@ -2326,25 +2383,24 @@
 
   const ensureTranscriptForCurrentVideo = async (captionText = '') => {
     const videoId = getVideoId();
-    if (!videoId) return;
+    if (!videoId || !isYouTubeBilingualEnabled() || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
     if (state.transcriptVideoId && state.transcriptVideoId !== videoId) resetTranscriptState();
 
     const detected = detectCaptionLanguage(captionText || state.lastCaptionText);
     if (Date.now() < state.transcriptRetryAfter) return;
 
     let tracks = getCaptionTracks();
-    if (!tracks.length) {
+    if (!tracks.length && !state.pageSelectedTrack?.baseUrl) {
       await requestPagePlayerData();
+      if (getVideoId() !== videoId || !isYouTubeBilingualEnabled() || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
       tracks = getCaptionTracks();
     }
-    if (!tracks.length) return;
-
     const track = chooseCaptionTrack(tracks, captionText || state.lastCaptionText);
     if (!track?.baseUrl) return;
-    const trackUrl = new URL(track.baseUrl);
+    const trackParams = getTrackParams(track);
+    if (!trackParams) return;
     // Identify the actual track, without rotating URL signatures/tokens.
-    const requestedKey = JSON.stringify([videoId, track.vssId || '', track.languageCode || '', track.kind || '',
-      trackUrl.searchParams.get('name') || '', trackUrl.searchParams.get('tlang') || '']);
+    const requestedKey = JSON.stringify([videoId, getTrackSelectionKey(track)]);
     if (state.transcriptKey === requestedKey && state.transcriptCues.length) return;
     if (state.transcriptLoadingKey === requestedKey) return;
     if (state.transcriptKey && state.transcriptKey !== requestedKey) resetTranscriptState();
@@ -2377,14 +2433,14 @@
       state.transcriptVideoId = videoId;
       state.transcriptRawCues = rawCues;
       state.transcriptCues = cues;
-      state.transcriptTrackLang = trackUrl.searchParams.get('tlang') || track.languageCode || detected || 'auto';
+      state.transcriptTrackLang = getTrackTranslationLanguage(track) || track.languageCode || trackParams.get('lang') || detected;
       state.transcriptIsAuto = isAutoTrack;
       state.currentStableCaptionKey = '';
-      state.transcriptPrefetchedKeys = new Set();
       state.transcriptPrefetchingKeys = new Set();
       state.transcriptPrefetchRetryAfter = new Map();
       state.transcriptPrefetchRetryAttempts = new Map();
       log('timedtext loaded', state.transcriptTrackLang, cues.length, fetched.format || (isAutoTrack ? 'stable-auto' : 'manual'));
+      scheduleCaptionRead();
       scheduleUpcomingPrefetch(captionText || state.lastCaptionText || cues[0]?.text || '', { immediate: true });
     } catch (error) {
       if (seq !== state.transcriptSeq) return;
@@ -2713,28 +2769,72 @@
     return Math.round(Math.min(PREFETCH_AHEAD_MAX_MS, PREFETCH_AHEAD_BASE_MS + extraMs));
   };
 
-  const getUpcomingCueTexts = (captionText) => {
-    if (!state.transcriptCues.length) return [];
-    let startIndex = findCurrentCueIndex(captionText || state.lastCaptionText);
-    if (startIndex < 0) {
-      const nowMs = getVideoCurrentMs();
-      startIndex = state.transcriptCues.findIndex((cue) => cue.startMs >= nowMs - 500);
-    }
-    if (startIndex < 0) return [];
+  const usesTimedTranscript = () => state.settings.transcriptFirstMode
+    || (state.transcriptIsAuto && state.settings.stableAutoCaptions);
 
+  const usesPriorityPrefetch = () => usesTimedTranscript() && !state.subtitleWait && !isVideoPaused()
+    && state.transcriptCues.length > 0 && state.transcriptVideoId === getVideoId()
+    && (state.prefetchLeadStart !== null || state.transcriptCues.at(-1).startMs > getVideoCurrentMs());
+
+  const canPrefetchCue = (cue, now) => !getDisplayCachedTranslation(cue.text)
+    && !state.transcriptPrefetchingKeys.has(cue.key) && (state.transcriptPrefetchRetryAfter.get(cue.key) || 0) <= now;
+
+  const getPriorityUpcomingCues = () => {
+    const cues = state.transcriptCues;
     const nowMs = getVideoCurrentMs();
-    const nowEpoch = Date.now();
+    const skipUntilMs = state.subtitleSkipUntilMs;
+    const first = cues.findIndex((cue) => cue.startMs > nowMs && cue.startMs >= skipUntilMs);
+    if (first === -1) return [];
+    const now = Date.now();
+    const canQueue = (cue) => canPrefetchCue(cue, now);
+    const deadline = nowMs + PREFETCH_BACKFILL_LEAD_MS * (getVideoElement()?.playbackRate || 1);
+    if (state.prefetchLeadStart === null) {
+      // Near the end, keep enough upcoming cues to fill the first batch.
+      const offset = nowMs < skipUntilMs ? 0 : PREFETCH_FIRST_FUTURE_CUE - 1;
+      state.prefetchLeadStart = Math.min(first + offset, Math.max(first, cues.length - PREFETCH_LEAD_BATCH_SIZE));
+    } else if (!state.prefetchLeadReady && first >= state.prefetchLeadStart + PREFETCH_LEAD_BATCH_SIZE) {
+      const next = cues.findIndex((cue, index) => index >= first && cue.startMs >= deadline);
+      state.prefetchLeadStart = next === -1 ? first : next;
+    }
+    const start = Math.max(first, state.prefetchLeadStart);
+    const protectedCues = cues.slice(start, start + PREFETCH_LEAD_BATCH_SIZE);
+    if (protectedCues.every((cue) => getDisplayCachedTranslation(cue.text))) {
+      state.prefetchLeadReady = true;
+      const backfill = cues.slice(first, start).find((cue) => cue.startMs >= deadline && canQueue(cue));
+      if (backfill) return [backfill];
+    } else {
+      const missing = protectedCues.filter(canQueue);
+      if (missing.length) return missing;
+    }
     const horizonMs = nowMs + getAdaptivePrefetchAheadMs();
+    const local = ['bergamot', 'qwen'].includes(state.settings.translationProvider);
+    const batchSize = local || !state.prefetchLeadReady || state.settings.batchTranslationEnabled === false
+      ? PREFETCH_LEAD_BATCH_SIZE : Math.min(16, Math.max(PREFETCH_LEAD_BATCH_SIZE, Number(state.settings.batchSize) || 8));
     const upcoming = [];
-    for (let index = startIndex; index < state.transcriptCues.length; index += 1) {
+    for (let index = start + PREFETCH_LEAD_BATCH_SIZE; index < cues.length; index += 1) {
+      const cue = cues[index];
+      if (cue.startMs > horizonMs || upcoming.length >= batchSize) break;
+      if (canQueue(cue)) upcoming.push(cue);
+    }
+    return upcoming;
+  };
+
+  const getUpcomingCueTexts = () => {
+    if (usesPriorityPrefetch()) return getPriorityUpcomingCues();
+    const wait = state.subtitleWait;
+    if (!wait) return [];
+
+    // Qwen's optional startup wait fills the contiguous window before playback.
+    const nowMs = getVideoCurrentMs();
+    const untilMs = nowMs + SUBTITLE_WAIT_AHEAD_SECONDS * 1000 * (wait.video.playbackRate || 1);
+    const active = findCurrentCueIndex();
+    const first = active >= 0 ? active : state.transcriptCues.findIndex((cue) => cue.startMs >= nowMs);
+    const now = Date.now();
+    const upcoming = [];
+    for (let index = first; index >= 0 && index < state.transcriptCues.length; index += 1) {
       const cue = state.transcriptCues[index];
-      if (cue.startMs > horizonMs && upcoming.length >= PREFETCH_AHEAD_MIN_COUNT) break;
-      if (upcoming.length >= PREFETCH_AHEAD_MAX_COUNT) break;
-      if (!cue?.text || !cue?.key) continue;
-      if (state.transcriptPrefetchedKeys.has(cue.key) || state.transcriptPrefetchingKeys.has(cue.key)) continue;
-      const retryAfter = Number(state.transcriptPrefetchRetryAfter.get(cue.key) || 0);
-      if (retryAfter > nowEpoch) continue;
-      upcoming.push(cue);
+      if (cue.startMs > untilMs || upcoming.length === PREFETCH_LEAD_BATCH_SIZE) break;
+      if (canPrefetchCue(cue, now)) upcoming.push(cue);
     }
     return upcoming;
   };
@@ -2769,7 +2869,6 @@
     upcomingCues.forEach((cue) => {
       state.transcriptPrefetchingKeys.delete(cue.key);
       if (successfulTexts.has(normalizeText(cue.text))) {
-        state.transcriptPrefetchedKeys.add(cue.key);
         clearPrefetchRetryState(cue.key);
         successCount += 1;
       } else {
@@ -2794,9 +2893,12 @@
     state.prefetchTimer = setTimeout(async () => {
       state.prefetchTimer = null;
       try {
+        if (!isYouTubeBilingualEnabled() || !state.settings.showTranslation || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
         await ensureTranscriptForCurrentVideo(captionText || state.lastCaptionText);
-        if (isCaptionInTargetLanguage()) return;
-        const upcomingCues = getUpcomingCueTexts(captionText || state.lastCaptionText);
+        if (!isYouTubeBilingualEnabled() || !state.settings.showTranslation || shouldBlockOverlayBecauseNativeCaptionsOff() || isCaptionInTargetLanguage()) return;
+        const localQwen = state.settings.translationProvider === 'qwen';
+        if (getVideoElement()?.seeking || state.transcriptPrefetchingKeys.size) return;
+        const upcomingCues = getUpcomingCueTexts();
         if (!upcomingCues.length) {
           log('prefetch skipped: no upcoming transcript cues');
           return;
@@ -2810,15 +2912,28 @@
 
         sendMessage({
           type: 'YTBBI_PREFETCH_TRANSLATIONS',
+          youtubeSubtitle: true,
           texts,
           contextId: `${requestVideoId}|${requestPrefetchGeneration}`,
-          sourceLang: CAPTION_SOURCE_LANG,
-          sourceHint: state.transcriptTrackLang || '',
+          sourceLang: getCaptionSourceLanguage() || CAPTION_SOURCE_LANG,
           targetLang: getCaptionTargetLang()
         }).then((response) => {
           if (requestTranscriptSeq !== state.transcriptSeq || requestVideoId !== getVideoId() || requestPrefetchGeneration !== state.prefetchGeneration) return;
           const settled = settlePrefetchResponse(upcomingCues, response);
           log('prefetch completed', settled.successCount, 'retry', settled.retryCount, response?.mode || '', texts[0]);
+          const error = !settled.successCount && response?.errors?.[0]?.error;
+          const status = error ? explainTranslationError(error) : '';
+          if (status !== state.prefetchError) {
+            state.prefetchError = status;
+            refreshCurrentTranslation();
+          }
+          if (localQwen) {
+            const unavailable = (response?.errors || []).some(item =>
+              /QWEN_(?:PREPARE_REQUIRED|WEBGPU_UNAVAILABLE|LOAD_FAILED|MODEL_CHECK_FAILED)/.test(item.error));
+            if (state.subtitleWait && unavailable) finishSubtitleWait(true);
+            else if (state.subtitleWait) updateSubtitleWait(getVideoElement());
+          }
+          if (usesPriorityPrefetch() && settled.successCount) scheduleUpcomingPrefetch(state.lastCaptionText, { immediate: true });
         }).catch((error) => {
           if (requestTranscriptSeq !== state.transcriptSeq || requestVideoId !== getVideoId() || requestPrefetchGeneration !== state.prefetchGeneration) return;
           failPrefetchRequest(upcomingCues);
@@ -2832,6 +2947,124 @@
     }, immediate ? 0 : PREFETCH_DEBOUNCE_MS);
   };
 
+  const shouldWaitForSubtitles = (video) => video && state.settings.qwenWaitForSubtitles
+    && state.settings.translationProvider === 'qwen' && isYouTubeBilingualEnabled() && state.settings.showTranslation
+    && (isWatchPage() || isEmbedPage()) && !video.ended && video.duration !== Infinity
+    && !video.closest?.('.ad-showing, .ad-interrupting, ytd-watch-flexy[is-live]')
+    && !state.pagePlayerResponse?.videoDetails?.isLive
+    && !shouldBlockOverlayBecauseNativeCaptionsOff() && !isCaptionInTargetLanguage();
+
+  const getSubtitleWindow = (video, seconds) => {
+    const nowMs = getVideoCurrentMs();
+    const untilMs = nowMs + seconds * 1000 * (video.playbackRate || 1);
+    const active = findCurrentCueIndex();
+    const first = active >= 0 ? active : state.transcriptCues.findIndex(cue => cue.startMs >= nowMs);
+    let ready = 0;
+    let total = 0;
+    for (let index = first; index >= 0 && index < state.transcriptCues.length; index += 1) {
+      const cue = state.transcriptCues[index];
+      if (cue.startMs > untilMs) break;
+      if (ready === total && getDisplayCachedTranslation(cue.text)) ready += 1;
+      total += 1;
+    }
+    return { ready, total };
+  };
+
+  const finishSubtitleWait = (resume) => {
+    const wait = state.subtitleWait;
+    if (!wait) return;
+    state.subtitleWait = null;
+    clearTimeout(wait.timeout);
+    wait.panel.remove();
+    if (!resume || getVideoId() !== wait.videoId || getVideoElement() !== wait.video || wait.video.ended) return;
+    state.subtitlePlaybackStartedId = wait.videoId;
+    if (wait.video.paused) {
+      state.subtitleWaitResuming = wait.video;
+      wait.video.play().catch(() => {
+        if (state.subtitleWaitResuming === wait.video) state.subtitleWaitResuming = null;
+      });
+    }
+  };
+
+  const skipSubtitleBacklog = () => {
+    state.subtitleSkipUntilMs = getVideoCurrentMs() + SUBTITLE_CATCH_UP_MS;
+    invalidateUpcomingPrefetch();
+    scheduleUpcomingPrefetch('', { immediate: true });
+  };
+
+  const restartSubtitleWaitDeadline = (wait) => {
+    clearTimeout(wait.timeout);
+    wait.startedAt = Date.now();
+    wait.timeout = setTimeout(() => {
+      if (state.subtitleWait !== wait) return;
+      if (getVideoId() === wait.videoId && getVideoElement() === wait.video) skipSubtitleBacklog();
+      finishSubtitleWait(true);
+    }, SUBTITLE_WAIT_TIMEOUT_MS);
+  };
+
+  const updateSubtitleWait = (video, initial = false) => {
+    let wait = state.subtitleWait;
+    if (wait && (wait.video !== video || wait.videoId !== getVideoId())) {
+      finishSubtitleWait(false);
+      wait = null;
+    }
+    if (!shouldWaitForSubtitles(video)) {
+      if (wait) finishSubtitleWait(true);
+      return;
+    }
+    if (video.seeking || (!wait && video.paused)) return;
+    const hasTimeline = state.transcriptCues.length > 0 && state.transcriptVideoId === getVideoId();
+
+    if (!wait) {
+      const videoId = getVideoId();
+      if (state.subtitlePlaybackStartedId === videoId || !initial) {
+        state.subtitlePlaybackStartedId = videoId;
+        return;
+      }
+      if (hasTimeline) {
+        const { ready, total } = getSubtitleWindow(video, SUBTITLE_WAIT_AHEAD_SECONDS);
+        if (ready === total) {
+          state.subtitlePlaybackStartedId = videoId;
+          return;
+        }
+      }
+
+      const panel = document.createElement('div');
+      panel.className = 'ytbbi-playback-wait';
+      markNoTranslate(panel);
+      const message = document.createElement('span');
+      message.setAttribute('role', 'status');
+      const playNow = document.createElement('button');
+      playNow.type = 'button';
+      playNow.textContent = t('qwenPlayNow');
+      playNow.addEventListener('click', (event) => {
+        event.stopPropagation();
+        finishSubtitleWait(true);
+      });
+      panel.append(message, playNow);
+      findPlayer().append(panel);
+      wait = { video, videoId: getVideoId(), panel, message };
+      state.subtitleWait = wait;
+      restartSubtitleWaitDeadline(wait);
+      video.pause();
+    }
+
+    let message;
+    if (hasTimeline) {
+      const { ready, total } = getSubtitleWindow(video, SUBTITLE_WAIT_AHEAD_SECONDS);
+      if (ready === total) {
+        finishSubtitleWait(true);
+        return;
+      }
+      message = t('qwenWaitProgress', { ready, total });
+    } else {
+      message = t('qwenWaitingForTrack');
+    }
+    if (wait.message.textContent !== message) wait.message.textContent = message;
+    if (!hasTimeline && Date.now() - wait.startedAt >= SUBTITLE_TRACK_TIMEOUT_MS) finishSubtitleWait(true);
+    else scheduleUpcomingPrefetch(state.lastCaptionText);
+  };
+
   const explainTranslationError = (message) => {
     if (!message) return 'Translation failed';
     if (message === 'NO_GOOGLE_CLOUD_API_KEY') return '請在擴充功能設定填入 Google Cloud API Key，或改用免費 Google 模式';
@@ -2840,17 +3073,17 @@
     if (/NO_DEEPL_API_KEY/.test(message)) return '請在設定填入 DeepL API Key';
     if (/DEEPL_QUOTA_EXCEEDED/.test(message)) return 'DeepL 本月免費額度已用完';
     if (/NO_AZURE_TRANSLATOR_KEY/.test(message)) return '請在設定填入 Microsoft Translator（Azure）金鑰';
-    if (/BERGAMOT_MODEL_LOADING\] (\S+) (\d+)%/.test(message)) {
-      const [, phase, percent] = message.match(/BERGAMOT_MODEL_LOADING\] (\S+) (\d+)%/);
-      return phase === 'downloading-model' ? `本機翻譯模型下載中… ${percent}%` : '本機翻譯引擎載入中…';
-    }
     if (/BERGAMOT_SOURCE_LANGUAGE_UNKNOWN/.test(message)) return '本機翻譯需要知道字幕語言：這段字幕沒有可用的字幕軌語言';
     if (/BERGAMOT_MODEL_NOT_AVAILABLE/.test(message)) return '本機翻譯沒有這個語言方向的模型，請改用其他翻譯來源';
-    if (/BERGAMOT_PERMISSION_REQUIRED/.test(message)) return '請在設定頁按「準備本機模型」，允許下載模型';
+    if (/BERGAMOT_PERMISSION_REQUIRED/.test(message)) return t('bergamotNeedsPermission');
     if (/BERGAMOT_MODEL_DOWNLOAD_FAILED|BERGAMOT_REGISTRY_FAILED/.test(message)) return '本機翻譯模型下載失敗，稍後會再試';
     if (/BERGAMOT_ENGINE_LOAD_FAILED/.test(message)) return '本機翻譯引擎無法啟動';
     if (/BERGAMOT_MODEL_INIT_FAILED/.test(message)) return '本機翻譯模型無法載入';
     if (/BERGAMOT_TRANSLATE_FAILED/.test(message)) return '本機翻譯失敗';
+    if (/QWEN_(?:LOAD_FAILED|WORKER_FAILED|WEBGPU_UNAVAILABLE)/.test(message)) return t('qwenUnavailable');
+    if (/QWEN_(?:PREPARE_REQUIRED|PERMISSION_REQUIRED)/.test(message)) return t('qwenIdle');
+    if (/QWEN_LOADING/.test(message)) return t('qwenLoading');
+    if (/QWEN_/.test(message)) return t('qwenFailed');
     if (/NO_GEMINI_PRIMARY_MODEL/.test(message)) return '請在設定選擇 Gemini 主要模型';
     if (/API key not valid|API_KEY_INVALID|ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED/i.test(message)) return '翻譯 API Key 無效或驗證失敗，請確認完整金鑰與服務設定';
     if (/billing|Billing/i.test(message)) return 'Google Cloud 專案可能尚未啟用 Billing';
@@ -2858,7 +3091,7 @@
     if (/All translation providers failed/i.test(message)) return state.settings.translationProvider === 'gemini'
       ? 'Gemini 翻譯失敗，請檢查金鑰、模型、額度或網路狀態'
       : '翻譯來源暫時失敗，可能被限流或網路不穩';
-    if (/Google Free Translate failed/i.test(message)) return '免費 Google 翻譯暫時失敗，正在嘗試備用翻譯來源';
+    if (/Google Dictionary endpoint failed/i.test(message)) return '免費 Google 端點暫時無法使用，可在翻譯設定檢查其他來源';
     return message.length > 90 ? `${message.slice(0, 90)}…` : message;
   };
 
@@ -2881,12 +3114,15 @@
 
   // True when the timed-text track is already in the target language (for
   // example an English video with English selected as the target).
-  const isCaptionInTargetLanguage = () => !!(state.transcriptCues.length
-    && state.transcriptTrackLang && LANG?.isSameLanguage(state.transcriptTrackLang, getCaptionTargetLang()));
+  const isCaptionInTargetLanguage = () => !!LANG?.isSameLanguage(getCaptionSourceLanguage(), getCaptionTargetLang());
 
   const translateCaption = async (captionText, seq) => {
     const original = normalizeText(captionText);
-    if (!original) return;
+    if (!original || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
+    if (!state.settings.showTranslation) {
+      showOverlay({ original });
+      return;
+    }
 
     if (isCaptionInTargetLanguage()) {
       clearTimeout(state.translationStatusTimer);
@@ -2911,20 +3147,35 @@
       return;
     }
 
+    if (usesPriorityPrefetch()) {
+      showOverlay({ original, status: state.prefetchError
+        || (state.prefetchLeadReady ? '' : t('prefetchingUpcomingSubtitles')) });
+      return;
+    }
+
+    if (state.settings.qwenWaitForSubtitles && state.settings.translationProvider === 'qwen'
+        && state.subtitleSkipUntilMs
+        && (getVideoCurrentMs() < state.subtitleSkipUntilMs
+          || state.transcriptCues[findCurrentCueIndex()]?.startMs < state.subtitleSkipUntilMs)) {
+      clearTimeout(state.translationStatusTimer);
+      showOverlay({ original, translation: '' });
+      return;
+    }
+
     let promise = state.displayTranslationInflight.get(cacheKey);
     if (!promise) {
       promise = sendMessage({
         type: 'YTBBI_TRANSLATE_TEXT',
+        youtubeSubtitle: true,
+        contextId: `${getVideoId()}|${state.prefetchGeneration}`,
         text: original,
-        sourceLang: CAPTION_SOURCE_LANG,
-        // Caption track language; only used by providers without auto-detect.
-        sourceHint: state.transcriptTrackLang || '',
+        sourceLang: getCaptionSourceLanguage() || CAPTION_SOURCE_LANG,
         targetLang: getCaptionTargetLang()
       }).then((response) => {
         if (!response || !response.ok) throw new Error(response?.error || 'Translation failed');
         const translated = normalizeText(response.translatedText);
         if (!translated) throw new Error('Translation returned empty text');
-        if (requestSettings === state.settings) cacheDisplayTranslation(original, translated);
+        if (requestSettings === state.settings) cacheDisplayTranslation(original, translated, cacheKey);
         return translated;
       }).finally(() => {
         if (state.displayTranslationInflight.get(cacheKey) === promise) state.displayTranslationInflight.delete(cacheKey);
@@ -2938,14 +3189,16 @@
     showOverlay({ original, translation: '' });
     clearTimeout(state.translationStatusTimer);
     state.translationStatusTimer = setTimeout(() => {
-      if (seq === state.requestSeq && state.lastCaptionText === original && !getDisplayCachedTranslation(original)) {
-        showOverlay({ original, translation: '', status: t('statusTranslating') });
+      if (seq === state.requestSeq && state.settings.showTranslation && state.lastCaptionText === original && !getDisplayCachedTranslation(original)) {
+        const status = state.settings.translationProvider === 'bergamot' ? 'bergamotSubtitleLoading' : 'statusTranslating';
+        showOverlay({ original, translation: '', status: t(status) });
       }
     }, 520);
 
     try {
       const translated = await promise;
-      if (seq !== state.requestSeq || state.lastCaptionText !== original || !state.settings.enabled || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
+      if (seq !== state.requestSeq || state.lastCaptionText !== original || !isYouTubeBilingualEnabled()
+          || !state.settings.showTranslation || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
       clearTimeout(state.translationStatusTimer);
       clearTimeout(state.translationRetryTimer);
       state.translationRetryAfter = 0;
@@ -2953,7 +3206,7 @@
       state.lastTranslatedText = translated;
       showOverlay({ original, translation: translated });
     } catch (error) {
-      if (seq !== state.requestSeq || state.lastCaptionText !== original || !state.settings.enabled) return;
+      if (seq !== state.requestSeq || state.lastCaptionText !== original || !isYouTubeBilingualEnabled() || !state.settings.showTranslation) return;
       clearTimeout(state.translationStatusTimer);
       state.translationRetryAttempts += 1;
       const delayMs = DISPLAY_RETRY_DELAYS_MS[state.translationRetryAttempts - 1];
@@ -2967,9 +3220,8 @@
 
   const refreshCurrentTranslation = () => {
     const original = state.lastCaptionText;
-    if (!original || !state.settings.enabled || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
-    if (state.transcriptCues.length && (state.settings.transcriptFirstMode || (state.transcriptIsAuto && state.settings.stableAutoCaptions))
-      && getStableTranscriptCaption() !== original) return;
+    if (!original || !isYouTubeBilingualEnabled() || !state.settings.showTranslation || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
+    if (state.transcriptCues.length && usesTimedTranscript() && getStableTranscriptCaption() !== original) return;
     const cached = getDisplayCachedTranslation(original);
     if (cached && cached !== state.lastTranslatedText) {
       clearTimeout(state.translationStatusTimer);
@@ -2978,6 +3230,9 @@
       state.translationRetryAfter = 0;
       state.translationRetryAttempts = 0;
       showOverlay({ original, translation: cached });
+    } else if (!cached && usesPriorityPrefetch()) {
+      showOverlay({ original, status: state.prefetchError
+        || (state.prefetchLeadReady ? '' : t('prefetchingUpcomingSubtitles')) });
     } else if (!cached && !state.displayTranslationInflight.has(makeDisplayTranslationKey(original))
       && state.translationRetryAfter > 0 && Date.now() >= state.translationRetryAfter) {
       state.translationRetryAfter = 0;
@@ -2990,7 +3245,7 @@
       deactivateForUnsupportedPage();
       return;
     }
-    if (!state.settings.enabled) {
+    if (!isYouTubeBilingualEnabled()) {
       hideOverlay(true);
       return;
     }
@@ -3019,7 +3274,7 @@
     const transcriptTimelineReady =
       state.transcriptCues.length > 0 &&
       (!state.transcriptVideoId || !currentVideoId || state.transcriptVideoId === currentVideoId) &&
-      (state.settings.transcriptFirstMode || (state.transcriptIsAuto && state.settings.stableAutoCaptions));
+      usesTimedTranscript();
 
     const transcriptStillStarting =
       !transcriptTimelineReady &&
@@ -3322,6 +3577,7 @@
     if (!playerChanged && !videoChanged) return false;
 
     if (videoChanged) {
+      state.subtitlePlaybackStartedId = null;
       state.nativeCaptionUserDisabledVideoId = '';
       state.nativeCaptionStateVideoId = videoId || '';
       state.lastKnownNativeCaptionActive = false;
@@ -3379,6 +3635,12 @@
       if (!isSupportedVideoPage()) return;
 
       for (const mutation of mutations) {
+        if (mutation.type === 'attributes') {
+          if (isYouTubeBilingualEnabled() && mutation.target === getNativeCaptionButton()) {
+            observeNativeCaptionState(isNativeCaptionActive());
+          }
+          continue;
+        }
         if (isCaptionMutation(mutation)) {
           captionChanged = true;
           protectCaptionMutation(mutation);
@@ -3394,7 +3656,9 @@
     state.observer.observe(document.body, {
       childList: true,
       subtree: true,
-      characterData: true
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['aria-pressed']
     });
   };
 
@@ -3448,25 +3712,31 @@
     }
     state.videoEventTarget = video;
     state.videoEventHandler = (event) => {
-      if (!state.settings.enabled) return;
+      if (event.type === 'play' && !video.paused) {
+        if (state.subtitleWaitResuming === video) state.subtitleWaitResuming = null;
+        else if (state.subtitleWait?.video === video) {
+          state.subtitlePlaybackStartedId = getVideoId();
+          finishSubtitleWait(false);
+        }
+        else updateSubtitleWait(video, true);
+      }
+      if (!isYouTubeBilingualEnabled() || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
       const nowMs = getVideoCurrentMs();
       if (event.type === 'pause') {
         state.lastHandledVideoTimeMs = nowMs;
+        if (!state.subtitleWait && state.lastCaptionText && !state.lastTranslatedText) {
+          translateCaption(state.lastCaptionText, ++state.requestSeq);
+        }
         return;
       }
       const isTimelineJump = event.type === 'seeking' || event.type === 'seeked';
       if (isTimelineJump) {
-        state.requestSeq += 1;
-        clearTimeout(state.translationStatusTimer);
-        clearTimeout(state.translationRetryTimer);
-        state.translationRetryAfter = 0;
-        state.translationRetryAttempts = 0;
+        clearCaptionDisplayState();
         invalidateUpcomingPrefetch();
-        state.currentStableCaptionKey = '';
-        state.lastCaptionText = '';
-        state.lastTranslatedText = '';
-        resetVisibleBufferState(false);
+        state.subtitleSkipUntilMs = 0;
       }
+      if (event.type === 'seeked' && state.subtitleWait?.video === video) restartSubtitleWaitDeadline(state.subtitleWait);
+      if (event.type === 'seeked' || event.type === 'ratechange') updateSubtitleWait(video, true);
       scheduleCaptionRead();
       if (!isVideoPaused()) {
         scheduleUpcomingPrefetch(state.lastCaptionText, {
@@ -3489,7 +3759,8 @@
       if (!state.playerToggleButton || !state.playerToggleButton.isConnected) schedulePlayerToggleEnsure(100);
       installVideoEventListeners();
       syncActiveVideoContext();
-      if (!state.settings.enabled) return;
+      updateSubtitleWait(getVideoElement());
+      if (!isYouTubeBilingualEnabled()) return;
       if (shouldBlockOverlayBecauseNativeCaptionsOff()) {
         clearCaptionDisplayState();
         return;
@@ -3507,33 +3778,46 @@
   // Settings that only change how the overlay looks. Changing them (including
   // the in-player on/off button) must not refetch captions or drop translations.
   const DISPLAY_ONLY_SETTING_KEYS = new Set([
-    'enabled', 'hideNativeCaptions', 'showOriginal', 'showTranslation', 'fontSize', 'bottomPercent',
+    'enabled', 'youtubeEnabled', 'hideNativeCaptions', 'showOriginal', 'showTranslation', 'fontSize', 'bottomPercent',
     'maxWidthPercent', 'showWordUnderline', 'uiLanguage', 'recalculateOnScroll', 'recalculateOnViewportResize'
   ]);
 
   const applyDisplayOnlySettingsChange = async () => {
+    const wasShowingTranslation = state.settings.showTranslation;
     state.settings = await storageGet();
     applySettingsToDom();
     updatePlayerToggleState();
     if (!isSupportedVideoPage()) return;
-    if (!state.settings.enabled) {
+    if (!isYouTubeBilingualEnabled()) {
       hideOverlay(true);
       return;
     }
-    // Force one re-render with the new flags; cached translations are kept.
+    // Force one re-render with the new flags, including on a paused video.
     state.lastOverlaySignature = '';
-    state.lastRenderedOriginal = '';
-    state.lastRenderedTranslation = '';
     state.currentStableCaptionKey = '';
+    if (state.lastCaptionText && !shouldBlockOverlayBecauseNativeCaptionsOff()) {
+      if (isVideoPaused() && !wasShowingTranslation && state.settings.showTranslation) {
+        translateCaption(state.lastCaptionText, ++state.requestSeq);
+      } else {
+        showOverlay({ original: state.lastCaptionText, translation: state.lastTranslatedText });
+      }
+    }
     scheduleCaptionRead();
   };
 
   const onSettingsChanged = async () => {
-    state.settings = await storageGet();
+    const settings = await storageGet();
+    const providerChanged = settings.translationProvider !== state.settings.translationProvider;
+    const keepTimeline = state.transcriptCues.length > 0 && state.transcriptVideoId === getVideoId()
+      && settings.mergeManualCaptions === state.settings.mergeManualCaptions
+      && settings.stableAutoCaptions === state.settings.stableAutoCaptions;
+    state.settings = settings;
     state.displayTranslationCache.clear();
     state.displayTranslationInflight.clear();
     state.requestSeq += 1;
     clearTimeout(state.translationRetryTimer);
+    if (providerChanged && !isVideoPaused()) state.subtitlePlaybackStartedId = getVideoId();
+    if (settings.translationProvider !== 'qwen' || !settings.qwenWaitForSubtitles) finishSubtitleWait(true);
     if (!isSupportedVideoPage()) {
       applySettingsToDom();
       deactivateForUnsupportedPage();
@@ -3546,7 +3830,16 @@
     state.lastCaptionText = '';
     state.lastTranslatedText = '';
     state.requestSeq += 1;
-    resetTranscriptState();
+    if (keepTimeline) {
+      clearCaptionDisplayState(true);
+      state.subtitleSkipUntilMs = 0;
+      invalidateUpcomingPrefetch();
+      state.transcriptPrefetchRetryAfter.clear();
+      state.transcriptPrefetchRetryAttempts.clear();
+      scheduleUpcomingPrefetch('', { immediate: true });
+    } else {
+      resetTranscriptState();
+    }
     closeLookupPopover();
     scheduleCaptionRead();
   };

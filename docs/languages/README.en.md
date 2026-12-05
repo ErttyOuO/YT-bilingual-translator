@@ -6,6 +6,14 @@ A Firefox-first open-source browser extension for YouTube bilingual subtitles an
 
 ![Interface preview](../assets/hero-zh.png)
 
+## v0.62.11 source update
+
+- Turning YouTube CC off cancels queued subtitle translations for that tab. A failed request already sent stops without retries or fallbacks. Turning CC on resumes prefetch from the current position.
+- With a full transcript, all YouTube translation providers prepare upcoming captions 5–7 first, then fill in earlier captions that can still be shown.
+- Auto Free uses Google Dictionary, then MyMemory. Desktop Firefox also offers Bergamot and experimental local Qwen 1.5B. YouTube, Twitch Live, and Niconico have separate switches.
+
+[Release notes](../releases/v0.62.11.md) · [Test results](../TEST_CHECKLIST.md)
+
 ## What it does
 
 - Shows original YouTube captions and a user-selected target-language translation together.

@@ -6,6 +6,14 @@ Extensión open-source para Firefox que convierte los subtítulos de YouTube en 
 
 ![Vista previa de la interfaz](../assets/hero-zh.png)
 
+## Cambios de la versión v0.62.11
+
+- Al desactivar los subtítulos CC de YouTube, se cancelan las traducciones pendientes de esa pestaña. Si falla una solicitud ya enviada, se omiten los reintentos y las alternativas. Al volver a activar CC, la precarga se reanuda en la posición actual.
+- Con una transcripción completa, se traducen primero los próximos subtítulos 5 a 7 y luego se completan los anteriores que aún puedan mostrarse a tiempo.
+- El modo gratuito automático usa Google Dictionary y después MyMemory. Firefox de escritorio también ofrece Bergamot y Qwen 1.5B experimental. YouTube, Twitch Live y Niconico tienen interruptores independientes.
+
+[Notas de la versión](../releases/v0.62.11.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
+
 ## Funciones principales
 
 - Muestra subtítulos originales y la traducción al idioma de destino elegido por el usuario.

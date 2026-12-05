@@ -8,6 +8,10 @@
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     twitchEnabled: true,
+    youtubeEnabled: true,
+    niconicoEnabled: false,
+    niconicoJapaneseEnabled: true,
+    niconicoChineseEnabled: true,
     uiLanguage: 'zh-TW',
     targetLang: 'zh-TW',
     showOriginal: true,
@@ -51,7 +55,6 @@
   });
 
   const PROVIDERS = Object.freeze({
-    'google-free': { label: 'Google Free', delayMs: 680, timeoutMs: 8500, cooldownBaseMs: 20000, concurrency: 2 },
     'google-dict': { label: 'Google Dictionary Endpoint', delayMs: 780, timeoutMs: 8500, cooldownBaseMs: 24000, concurrency: 2 },
     'lingva': { label: 'Lingva', delayMs: 760, timeoutMs: 10500, cooldownBaseMs: 22000, concurrency: 1 },
     'libretranslate': { label: 'LibreTranslate', delayMs: 980, timeoutMs: 12000, cooldownBaseMs: 26000, concurrency: 1 },
@@ -63,14 +66,14 @@
     'microsoft-azure': { label: 'Microsoft Translator (Azure)', delayMs: 120, timeoutMs: 10000, cooldownBaseMs: 12000, concurrency: 3 },
     // Local WASM engine: one worker, so one request at a time; the gate only
     // orders requests (visible subtitle first), it does not rate-limit.
+    'qwen': { label: 'Qwen (local)', delayMs: 0, timeoutMs: 0, concurrency: 1 },
     'bergamot': { label: 'Bergamot (local)', delayMs: 0, timeoutMs: 0, cooldownBaseMs: 5000, concurrency: 1 }
   });
 
-  // Key-free mode only uses endpoints that answered in October 2026 testing.
-  // Microsoft's free Edge endpoint (edge.microsoft.com/translate/auth) returned
-  // 404 and was removed; Microsoft is now only available with an Azure key.
-  const AUTO_FREE_ORDER = ['google-free', 'google-dict', 'mymemory'];
-  const GOOGLE_FALLBACK_ORDER = AUTO_FREE_ORDER;
+  const AUTO_FREE_ORDER = ['google-dict', 'mymemory'];
+  const FREE_ENDPOINT_STATUS_KEY = 'ytbbiFreeEndpointStatusV1';
+  const FREE_ENDPOINT_STATUS_TTL_MS = 10 * 60 * 1000;
+  const FREE_ENDPOINT_SAMPLE = 'Are you coming to the meeting this time?';
   const ENDPOINT_GONE_COOLDOWN_MS = 30 * 60 * 1000;
   const AZURE_TRANSLATE_URL = 'https://api.cognitive.microsofttranslator.com/translate';
   const DEEPL_FREE_URL = 'https://api-free.deepl.com/v2/translate';
@@ -90,8 +93,7 @@
   const inflightTranslate = new Map();
   const translationJobs = [];
   const translationJobByKey = new Map();
-  let activeTranslationJobs = 0;
-  let activePrefetchJobs = 0;
+
   let translationSettingsSignature = '';
   let translationCacheScope = 0;
   const dictionaryCache = new Map();
@@ -100,6 +102,8 @@
   const providerQueues = new Map();
   const prefetchBatchInflight = new Map();
   const prefetchBatchQueue = [];
+  const youtubeSubtitleRequests = new Set();
+  const runningTranslationJobs = new Set();
   let prefetchBatchTimer = 0;
 
   const log = (...args) => console.log(`[${EXT_NAME}]`, ...args);
@@ -205,6 +209,7 @@
     const merged = { ...DEFAULT_SETTINGS, ...stored, sourceLang: 'auto' };
     // Removed providers fall back to the key-free mode.
     if (merged.translationProvider === 'google-html' || merged.translationProvider === 'microsoft-edge') merged.translationProvider = 'auto-free';
+    if (merged.translationProvider === 'google-free') merged.translationProvider = 'google-dict';
     const signature = JSON.stringify([
       merged.translationProvider, merged.autoFailover, merged.geminiApiKey,
       merged.geminiPrimaryModel, merged.geminiFallbackModel, merged.geminiModelFailover,
@@ -276,7 +281,7 @@
     if (String(provider || '').startsWith('gemini:')) {
       return { label: provider, delayMs: 80, timeoutMs: 15000, cooldownBaseMs: 9000, concurrency: 4 };
     }
-    return PROVIDERS[provider] || PROVIDERS['google-free'];
+    return PROVIDERS[provider] || PROVIDERS['google-dict'];
   };
 
   const markProviderFailure = (provider, error) => {
@@ -318,7 +323,7 @@
       gate.waiters.sort((a, b) => (b.priority - a.priority) || (a.seq - b.seq));
       const waiter = gate.waiters.shift();
       gate.active += 1;
-      state.nextAllowedAt = now() + (config.delayMs || 700);
+      state.nextAllowedAt = now() + (config.delayMs ?? 700);
       let released = false;
       waiter.resolve(() => {
         if (released) return;
@@ -329,15 +334,26 @@
     }
   };
 
-  const acquireProviderSlot = (provider, priority = 0) => new Promise((resolve) => {
+  const acquireProviderSlot = (provider, priority = 0, signal) => new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const gate = getProviderGate(provider);
-    gate.waiters.push({ priority: Number(priority) || 0, seq: ++gate.seq, resolve });
+    const waiter = { priority: Number(priority) || 0, seq: ++gate.seq, resolve: (release) => {
+      signal?.removeEventListener('abort', cancel);
+      resolve(release);
+    } };
+    const cancel = () => {
+      const index = gate.waiters.indexOf(waiter);
+      if (index !== -1) gate.waiters.splice(index, 1);
+      reject(signal.reason);
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
+    gate.waiters.push(waiter);
     pumpProviderGate(provider);
   });
 
-  const fetchWithTimeout = async (provider, url, options = {}, priority = 0) => {
+  const fetchWithTimeout = async (provider, url, options = {}, priority = 0, signal) => {
     // The network deadline starts after the slot is acquired and includes the body.
-    const release = await acquireProviderSlot(provider, priority);
+    const release = await acquireProviderSlot(provider, priority, signal);
     const controller = new AbortController();
     let timer;
     const deadline = new Promise((_resolve, reject) => {
@@ -347,6 +363,7 @@
       }, getProviderConfig(provider).timeoutMs || 10000);
     });
     try {
+      signal?.throwIfAborted();
       return await Promise.race([deadline, (async () => {
         const response = await fetch(url, { ...options, signal: controller.signal });
         const body = await response.text();
@@ -406,7 +423,7 @@
 
   // Microsoft Translator v3 (Azure AI Translator). The user brings their own
   // key; the free F0 tier allows 2 million characters per month.
-  const microsoftTranslateTexts = async ({ texts, sourceLang, targetLang, settings, priority = 0 }) => {
+  const microsoftTranslateTexts = async ({ texts, sourceLang, targetLang, settings, priority = 0, signal }) => {
     const provider = 'microsoft-azure';
     const key = String(settings?.azureTranslatorKey || '').trim();
     if (!key) throw new ProviderError(provider, 'NO_AZURE_TRANSLATOR_KEY', 401);
@@ -419,7 +436,7 @@
     if (region && region.toLowerCase() !== 'global') headers['Ocp-Apim-Subscription-Region'] = region;
     const response = await fetchWithTimeout(provider, `${AZURE_TRANSLATE_URL}?${params.toString()}`, {
       method: 'POST', headers, body: JSON.stringify(texts.map((text) => ({ Text: text }))), credentials: 'omit', cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => null);
     if (!response.ok) {
       const message = data?.error?.message || `Microsoft Translator failed: ${response.status}`;
@@ -439,7 +456,7 @@
   };
 
   // DeepL API. Free-plan keys end in ":fx" and must use the api-free host.
-  const deeplTranslateTexts = async ({ texts, sourceLang, targetLang, settings, priority = 0 }) => {
+  const deeplTranslateTexts = async ({ texts, sourceLang, targetLang, settings, priority = 0, signal }) => {
     const provider = 'deepl';
     const key = String(settings?.deeplApiKey || '').trim();
     if (!key) throw new ProviderError(provider, 'NO_DEEPL_API_KEY', 401);
@@ -451,7 +468,7 @@
       body: JSON.stringify(body),
       credentials: 'omit',
       cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => null);
     if (!response.ok) {
       // 456 = monthly character quota used up; treat like a rate limit.
@@ -475,7 +492,6 @@
   // The visible subtitle should not sit on "Translating..." while a 50 MB model
   // downloads: after this wait it reports the loading state instead, and the
   // download keeps going so prefetch fills the subtitles in once it is ready.
-  const BERGAMOT_FOREGROUND_WAIT_MS = 8000;
 
   // Firefox's Chinese models emit ASCII punctuation ("嗎?", "收看,下週見!").
   // Convert it only where it follows a Han character, so "3.5" or "U.S." stay.
@@ -483,31 +499,14 @@
   const toFullWidthCjkPunctuation = (text) => String(text || '')
     .replace(/([㐀-鿿豈-﫿])\s*([,?!:;.])(?!\d)\s*/gu, (_m, han, mark) => `${han}${FULL_WIDTH[mark]}`);
 
-  const translateBatchViaBergamot = async ({ texts, sourceLang, targetLang, priority = 0 }) => {
+  const translateBatchViaBergamot = async ({ texts, sourceLang, targetLang, priority = 0, signal }) => {
     const engine = globalThis.YTBBI_BERGAMOT;
     if (!engine) throw new ProviderError('bergamot', '[BERGAMOT_ENGINE_LOAD_FAILED] engine script missing', 422);
-    const release = await acquireProviderSlot('bergamot', priority);
-    const work = engine.translateTexts({ texts, sourceLang, targetLang });
-    work.catch(() => undefined).finally(release);
+    const release = await acquireProviderSlot('bergamot', priority, signal);
     try {
-      let output;
-      if (priority > 0) {
-        let timer;
-        const waited = new Promise((_resolve, reject) => {
-          timer = setTimeout(async () => {
-            const info = await engine.getStatus().catch(() => ({}));
-            const percent = info.total ? Math.floor((info.received / info.total) * 100) : 0;
-            reject(new ProviderError('bergamot', `[BERGAMOT_MODEL_LOADING] ${info.state || 'loading'} ${percent}%`, 503));
-          }, BERGAMOT_FOREGROUND_WAIT_MS);
-        });
-        try {
-          output = await Promise.race([work, waited]);
-        } finally {
-          clearTimeout(timer);
-        }
-      } else {
-        output = await work;
-      }
+      signal?.throwIfAborted();
+      const output = LANG.isSameLanguage(sourceLang, targetLang) ? texts
+        : await engine.translateTexts({ texts, sourceLang, targetLang });
       const isChinese = LANG.baseLanguage(targetLang) === 'zh';
       const result = output.map((text) => (isChinese ? toFullWidthCjkPunctuation(normalizeText(text)) : normalizeText(text)));
       if (result.length !== texts.length || result.some((item) => !item)) {
@@ -517,6 +516,8 @@
     } catch (error) {
       if (error instanceof ProviderError) throw error;
       throw new ProviderError('bergamot', error.message || String(error), error.status || 422);
+    } finally {
+      release();
     }
   };
 
@@ -525,31 +526,33 @@
     return translated;
   };
 
-  const translateViaGoogleFree = async ({ text, sourceLang, targetLang, priority }) => {
-    const provider = 'google-free';
-    const source = sourceLang && sourceLang !== 'auto' ? providerLanguage(provider, sourceLang) : 'auto';
-    const target = providerLanguage(provider, targetLang || 'zh-TW');
-    const params = new URLSearchParams({ client: 'gtx', sl: source, tl: target, dt: 't', q: text });
-    const response = await fetchWithTimeout(provider, `https://translate.googleapis.com/translate_a/single?${params.toString()}`, {
-      method: 'GET', credentials: 'omit', cache: 'no-store'
-    }, priority);
-    const data = await response.json().catch(() => null);
-    if (!response.ok || !Array.isArray(data)) {
-      throw new ProviderError(provider, `Google Free Translate failed: ${response.status}`, response.status);
+  const QWEN_BATCH_SIZE = 3;
+
+  const translateBatchViaQwen = async ({ texts, sourceLang, targetLang, priority, signal }) => {
+    const engine = globalThis.YTBBI_QWEN;
+    if (!engine) throw new Error('QWEN_WEBGPU_UNAVAILABLE');
+    const release = await acquireProviderSlot('qwen', priority, signal);
+    try {
+      signal?.throwIfAborted();
+      return (await engine.translateTexts({ texts, sourceLang, targetLang })).map(normalizeText);
+    } finally {
+      release();
     }
-    const translated = parseGoogleArrayTranslation(data);
-    if (!translated) throw new ProviderError(provider, 'Unexpected Google Free Translate response shape.', response.status);
-    return translated;
   };
 
-  const translateViaGoogleDict = async ({ text, sourceLang, targetLang, priority }) => {
+  const translateViaQwen = async (args) => {
+    const [text] = await translateBatchViaQwen({ ...args, texts: [args.text] });
+    return text;
+  };
+
+  const translateViaGoogleDict = async ({ text, sourceLang, targetLang, priority, signal }) => {
     const provider = 'google-dict';
     const source = sourceLang && sourceLang !== 'auto' ? providerLanguage(provider, sourceLang) : 'auto';
     const target = providerLanguage(provider, targetLang || 'zh-TW');
     const params = new URLSearchParams({ client: 'dict-chrome-ex', sl: source, tl: target, q: text });
     const response = await fetchWithTimeout(provider, `https://clients5.google.com/translate_a/t?${params.toString()}`, {
       method: 'GET', credentials: 'omit', cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => null);
     if (!response.ok || data == null) {
       throw new ProviderError(provider, `Google Dictionary endpoint failed: ${response.status}`, response.status);
@@ -561,7 +564,7 @@
 
   // LibreTranslate renamed Chinese codes (zt -> zh-Hant) in v1.6; self-hosted
   // instances may run either version, so try each spelling on a 400.
-  const libreTranslateRequest = async ({ q, sourceLang, targetLang, settings, priority }) => {
+  const libreTranslateRequest = async ({ q, sourceLang, targetLang, settings, priority, signal }) => {
     const provider = 'libretranslate';
     const baseUrl = settings.libreTranslateUrl || 'https://libretranslate.com';
     const source = sourceLang && sourceLang !== 'auto' ? providerLanguage(provider, sourceLang) : 'auto';
@@ -572,7 +575,7 @@
       if (settings.libreTranslateApiKey) payload.api_key = settings.libreTranslateApiKey;
       const response = await fetchWithTimeout(provider, buildUrl(baseUrl, '/translate'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), credentials: 'omit', cache: 'no-store'
-      }, priority);
+      }, priority, signal);
       const data = await response.json().catch(() => ({}));
       if (response.ok) return { data, status: response.status };
       lastError = new ProviderError(provider, data?.error || data?.message || `LibreTranslate failed: ${response.status}`, response.status);
@@ -581,20 +584,20 @@
     throw lastError;
   };
 
-  const translateViaLibreTranslate = async ({ text, sourceLang, targetLang, settings, priority }) => {
-    const { data, status } = await libreTranslateRequest({ q: text, sourceLang, targetLang, settings, priority });
+  const translateViaLibreTranslate = async ({ text, sourceLang, targetLang, settings, priority, signal }) => {
+    const { data, status } = await libreTranslateRequest({ q: text, sourceLang, targetLang, settings, priority, signal });
     const translated = data?.translatedText;
     if (!translated || typeof translated !== 'string') throw new ProviderError('libretranslate', 'Unexpected LibreTranslate response shape.', status);
     return normalizeText(decodeHtml(translated));
   };
 
-  const translateViaLingva = async ({ text, sourceLang, targetLang, settings, priority }) => {
+  const translateViaLingva = async ({ text, sourceLang, targetLang, settings, priority, signal }) => {
     const provider = 'lingva';
     const baseUrl = settings.lingvaInstanceUrl || 'https://lingva.ml';
     const source = sourceLang && sourceLang !== 'auto' ? providerLanguage(provider, sourceLang) : 'auto';
     const target = providerLanguage(provider, targetLang || settings.targetLang || 'zh-TW');
     const endpoint = buildUrl(baseUrl, `/api/v1/${encodeURIComponent(source)}/${encodeURIComponent(target)}/${encodeURIComponent(text)}`);
-    const response = await fetchWithTimeout(provider, endpoint, { method: 'GET', credentials: 'omit', cache: 'no-store' }, priority);
+    const response = await fetchWithTimeout(provider, endpoint, { method: 'GET', credentials: 'omit', cache: 'no-store' }, priority, signal);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data?.error || data?.message || `Lingva failed: ${response.status}`;
@@ -605,7 +608,7 @@
     return normalizeText(decodeHtml(translated));
   };
 
-  const translateViaMyMemory = async ({ text, sourceLang, targetLang, priority }) => {
+  const translateViaMyMemory = async ({ text, sourceLang, targetLang, priority, signal }) => {
     const provider = 'mymemory';
     const sourceCode = guessSourceLang(text, sourceLang);
     const source = providerLanguage(provider, sourceCode);
@@ -616,7 +619,7 @@
     const params = new URLSearchParams({ q: text, langpair: `${source}|${target}` });
     const response = await fetchWithTimeout(provider, `https://api.mymemory.translated.net/get?${params.toString()}`, {
       method: 'GET', credentials: 'omit', cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => ({}));
     // MyMemory reports quota/usage errors with HTTP 200 and puts the warning in
     // translatedText, so the inner status must be checked before caching.
@@ -705,7 +708,7 @@
     'Return only the translation.'
   ].join('\n');
 
-  const callGeminiGenerateContent = async ({ apiKey, model, payload, priority = 0 }) => {
+  const callGeminiGenerateContent = async ({ apiKey, model, payload, priority = 0, signal }) => {
     const key = String(apiKey || '').trim();
     const modelId = normalizeGeminiModelId(model);
     if (!key) throw new ProviderError('gemini', 'NO_GEMINI_API_KEY', 0);
@@ -721,7 +724,7 @@
       body: JSON.stringify(payload),
       credentials: 'omit',
       cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new ProviderError(providerKey, getGeminiErrorMessage(data, response.status), response.status);
@@ -729,7 +732,7 @@
     return data;
   };
 
-  const translateViaGeminiModel = async ({ text, sourceLang, targetLang, apiKey, model, priority = 0 }) => {
+  const translateViaGeminiModel = async ({ text, sourceLang, targetLang, apiKey, model, priority = 0, signal }) => {
     const tgt = targetLang || 'zh-TW';
     const targetName = geminiLanguageName(tgt);
     const sourceHint = sourceLang && sourceLang !== 'auto' ? `Source language hint: ${sourceLang}.\n` : '';
@@ -742,7 +745,7 @@
         parts: [{ text: `${sourceHint}Target language: ${tgt}.\nSubtitle:\n${text}` }]
       }]
     };
-    const data = await callGeminiGenerateContent({ apiKey, model, payload, priority });
+    const data = await callGeminiGenerateContent({ apiKey, model, payload, priority, signal });
     const translated = extractGeminiText(data);
     if (!translated) {
       throw new ProviderError(geminiModelProviderKey(model), 'Gemini returned an empty translation.', 502);
@@ -772,7 +775,7 @@
     return result.every(Boolean) ? result : null;
   };
 
-  const translateBatchViaGeminiModel = async ({ texts, sourceLang, targetLang, apiKey, model, priority = 0 }) => {
+  const translateBatchViaGeminiModel = async ({ texts, sourceLang, targetLang, apiKey, model, priority = 0, signal }) => {
     const tgt = targetLang || 'zh-TW';
     const targetName = geminiLanguageName(tgt);
     const items = texts.map((text, id) => ({ id, text }));
@@ -813,7 +816,7 @@
         }
       }
     };
-    const data = await callGeminiGenerateContent({ apiKey, model, payload, priority });
+    const data = await callGeminiGenerateContent({ apiKey, model, payload, priority, signal });
     const raw = extractGeminiText(data);
     const translated = parseGeminiBatchJson(raw, texts.length);
     if (!translated) {
@@ -831,7 +834,7 @@
     return models;
   };
 
-  const runGeminiWithModelFailover = async ({ settings, task }) => {
+  const runGeminiWithModelFailover = async ({ settings, task, signal }) => {
     const apiKey = String(settings.geminiApiKey || '').trim();
     if (!apiKey) throw new ProviderError('gemini', 'NO_GEMINI_API_KEY', 0);
     const order = getGeminiModelOrder(settings);
@@ -848,6 +851,7 @@
         markProviderSuccess(providerKey);
         return { result, model };
       } catch (error) {
+        signal?.throwIfAborted();
         if (isGeminiCredentialError(error)) throw new ProviderError('gemini', error.message || String(error), error.status || 0);
         markProviderFailure(providerKey, error);
         errors.push(`${model}: ${error.message || String(error)}`);
@@ -857,18 +861,18 @@
     throw new ProviderError('gemini', `All Gemini models failed. ${errors.join(' | ')}`, 503);
   };
 
-  const translateViaGemini = async ({ text, sourceLang, targetLang, settings, priority }) => {
+  const translateViaGemini = async ({ text, sourceLang, targetLang, settings, priority, signal }) => {
     const response = await runGeminiWithModelFailover({
-      settings,
-      task: ({ apiKey, model }) => translateViaGeminiModel({ text, sourceLang, targetLang, apiKey, model, priority })
+      settings, signal,
+      task: ({ apiKey, model }) => translateViaGeminiModel({ text, sourceLang, targetLang, apiKey, model, priority, signal })
     });
     return response.result;
   };
 
-  const translateBatchViaGemini = async ({ texts, sourceLang, targetLang, settings, priority }) => {
+  const translateBatchViaGemini = async ({ texts, sourceLang, targetLang, settings, priority, signal }) => {
     const response = await runGeminiWithModelFailover({
-      settings,
-      task: ({ apiKey, model }) => translateBatchViaGeminiModel({ texts, sourceLang, targetLang, apiKey, model, priority })
+      settings, signal,
+      task: ({ apiKey, model }) => translateBatchViaGeminiModel({ texts, sourceLang, targetLang, apiKey, model, priority, signal })
     });
     return response.result;
   };
@@ -983,7 +987,7 @@
     return result;
   };
 
-  const translateViaCloudV2 = async ({ text, sourceLang, targetLang, settings, priority }) => {
+  const translateViaCloudV2 = async ({ text, sourceLang, targetLang, settings, priority, signal }) => {
     const provider = 'cloud-v2';
     const apiKey = String(settings.googleCloudApiKey || '').trim();
     if (!apiKey) throw new ProviderError(provider, 'NO_GOOGLE_CLOUD_API_KEY', 0);
@@ -995,7 +999,7 @@
     if (source && source !== 'auto') body.set('source', source);
     const response = await fetchWithTimeout(provider, `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: body.toString(), credentials: 'omit', cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data?.error?.message || `Cloud Translation API v2 failed: ${response.status}`;
@@ -1006,7 +1010,7 @@
     return normalizeText(decodeHtml(translated));
   };
 
-  const translateViaCloudV3Proxy = async ({ text, sourceLang, targetLang, settings, priority }) => {
+  const translateViaCloudV3Proxy = async ({ text, sourceLang, targetLang, settings, priority, signal }) => {
     const provider = 'cloud-v3-proxy';
     const proxyUrl = String(settings.cloudV3ProxyUrl || '').trim();
     if (!proxyUrl) throw new ProviderError(provider, 'NO_CLOUD_V3_PROXY_URL', 0);
@@ -1015,7 +1019,7 @@
     if (source && source !== 'auto') payload.sourceLanguageCode = source;
     const response = await fetchWithTimeout(provider, proxyUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), credentials: 'omit', cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data?.error?.message || data?.error || `Cloud Translation API v3 proxy failed: ${response.status}`;
@@ -1033,37 +1037,67 @@
     if (provider === 'microsoft-azure') return translateViaMicrosoftAzure(args);
     if (provider === 'deepl') return translateViaDeepL(args);
     if (provider === 'bergamot') return translateViaBergamot(args);
+    if (provider === 'qwen') return translateViaQwen(args);
     if (provider === 'libretranslate') return translateViaLibreTranslate(args);
     if (provider === 'lingva') return translateViaLingva(args);
     if (provider === 'mymemory') return translateViaMyMemory(args);
     if (provider === 'google-dict') return translateViaGoogleDict(args);
-    return translateViaGoogleFree(args);
+    throw new ProviderError(provider, 'Unknown translation provider.', 400);
   };
 
   const getProviderOrder = (settings) => {
     const provider = settings.translationProvider || 'auto-free';
     const failover = settings.autoFailover !== false;
     if (provider === 'auto-free') return AUTO_FREE_ORDER.slice();
+    if (provider === 'qwen') return ['qwen'];
     // Local translation never sends subtitles to a server unless the user
     // explicitly enabled the cloud fallback for it.
     if (provider === 'bergamot') return settings.bergamotCloudFallback === true ? ['bergamot', ...AUTO_FREE_ORDER] : ['bergamot'];
     if (!failover) return [provider];
-    if (provider === 'google-free') return GOOGLE_FALLBACK_ORDER.slice();
-    if (['deepl', 'microsoft-azure', 'lingva', 'libretranslate', 'mymemory'].includes(provider)) {
+    if (['google-dict', 'deepl', 'microsoft-azure', 'lingva', 'libretranslate', 'mymemory'].includes(provider)) {
       return [provider, ...AUTO_FREE_ORDER.filter((item) => item !== provider)];
     }
     return [provider];
   };
 
+  let freeEndpointCheck = null;
+  const getFreeEndpointStatus = async ({ check, refresh }) => {
+    const stored = await storageGet({ [FREE_ENDPOINT_STATUS_KEY]: null }).catch(() => ({}));
+    const previous = stored?.[FREE_ENDPOINT_STATUS_KEY] || null;
+    if (!check || (!refresh && previous && now() - previous.checkedAt < FREE_ENDPOINT_STATUS_TTL_MS)) return previous;
+    if (!freeEndpointCheck) {
+      freeEndpointCheck = (async () => {
+        const endpoints = await Promise.all([...AUTO_FREE_ORDER, 'lingva'].map(async (provider) => {
+          try {
+            const translation = await callProvider(provider, {
+              text: FREE_ENDPOINT_SAMPLE, sourceLang: 'en', targetLang: 'zh-TW', settings: DEFAULT_SETTINGS, priority: -1
+            });
+            return { provider, status: /\p{Script=Han}/u.test(translation) ? 'available' : 'unavailable' };
+          } catch (error) {
+            return { provider, status: Number(error?.status) === 429 ? 'limited' : 'unavailable', httpStatus: Number(error?.status) || 0 };
+          }
+        }));
+        // The managed instance requires an API key. Self-hosted instances can be configured separately.
+        endpoints.push({ provider: 'libretranslate', status: 'key-required' });
+        const result = { checkedAt: now(), endpoints };
+        await storageSet({ [FREE_ENDPOINT_STATUS_KEY]: result }).catch(() => undefined);
+        return result;
+      })().finally(() => { freeEndpointCheck = null; });
+    }
+    return freeEndpointCheck;
+  };
+
   const makeTranslateCacheKey = (sourceLang, targetLang, text, scope = translationCacheScope) =>
     JSON.stringify([scope, sourceLang, targetLang, normalizeText(text)]);
 
-  const retryProviderTask = async (task, attempts = 2) => {
+  const retryProviderTask = async (task, attempts, signal) => {
     let lastError = null;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
+      signal?.throwIfAborted();
       try {
         return await task();
       } catch (error) {
+        signal?.throwIfAborted();
         lastError = error;
         if (!isRetryable(error) || attempt >= attempts - 1) break;
         await sleep(350 * Math.pow(2, attempt));
@@ -1074,9 +1108,9 @@
 
   // The subtitle on screen fails over to the next provider immediately; only
   // background prefetch spends time retrying the same provider.
-  const attemptsFor = (provider, priority) => (provider === 'gemini' || priority > 0 ? 1 : 2);
+  const attemptsFor = (provider, priority) => (provider === 'gemini' || provider === 'qwen' || priority > 0 ? 1 : 2);
 
-  const translateUsingProviders = async ({ normalized, sourceLang, targetLang, settings, priority = 0 }) => {
+  const translateUsingProviders = async ({ normalized, sourceLang, targetLang, settings, priority = 0, signal }) => {
     const order = getProviderOrder(settings);
     const errors = [];
     const activeProviders = order.filter((provider) => !isProviderCoolingDown(provider));
@@ -1084,11 +1118,12 @@
 
     for (const provider of providersToTry) {
       try {
-        const task = () => callProvider(provider, { text: normalized, sourceLang, targetLang, settings, priority });
-        const translated = await retryProviderTask(task, attemptsFor(provider, priority));
+        const task = () => callProvider(provider, { text: normalized, sourceLang, targetLang, settings, priority, signal });
+        const translated = await retryProviderTask(task, attemptsFor(provider, priority), signal);
         markProviderSuccess(provider);
         return translated;
       } catch (error) {
+        signal?.throwIfAborted();
         markProviderFailure(provider, error);
         errors.push(`${PROVIDERS[provider]?.label || provider}: ${error.message || String(error)}`);
         if (settings.debug) log('provider failed', provider, error);
@@ -1098,39 +1133,46 @@
     throw new Error(`All translation providers failed. ${errors.join(' | ')}`);
   };
 
-  const translateText = async ({ text, sourceLang, targetLang, force = false }) => {
+  // Scoped YouTube work can be cancelled without sharing its pending provider calls with another tab.
+  // Completed translations still use the common cache.
+  const makeReservationKey = (cacheKey, request) => request ? JSON.stringify([request.owner, cacheKey]) : cacheKey;
+
+  const translateText = async ({ text, sourceLang, targetLang, force = false, owner = 'shared', request }) => {
     const normalized = normalizeText(text);
     if (!normalized) return '';
     const settings = await getSettings();
+    if (request?.cancelled) throw new Error('PREFETCH_CANCELLED');
     const src = sourceLang || settings.sourceLang || 'auto';
     const tgt = targetLang || settings.targetLang || 'zh-TW';
-    const cacheKey = makeTranslateCacheKey(src, tgt, normalized, settings.translationCacheScope);
+    const cacheKey = makeTranslateCacheKey(src, tgt, normalized, subtitleCacheScope(settings, request, src, tgt, normalized));
 
     if (!force && translateCache.has(cacheKey)) return translateCache.get(cacheKey);
-    if (!force && inflightTranslate.has(cacheKey)) {
-      promoteTranslationJob(cacheKey);
-      return inflightTranslate.get(cacheKey);
+    const reservationKey = makeReservationKey(cacheKey, request);
+    if (!force && inflightTranslate.has(reservationKey)) {
+      translationJobByKey.get(reservationKey)?.owners.add(owner);
+      promoteTranslationJob(reservationKey);
+      return inflightTranslate.get(reservationKey);
     }
-    const job = createTranslationJob({ sourceLang: src, targetLang: tgt, settings, force, priority: 1 });
-    const item = reserveTranslation(normalized, cacheKey, job);
+    const job = createTranslationJob({ sourceLang: src, targetLang: tgt, settings, force, priority: 1, owners: [owner], youtubeSubtitle: !!request });
+    const item = reserveTranslation(normalized, cacheKey, reservationKey, job);
     queueTranslationJob(job);
     return item.promise;
   };
 
-  const createTranslationJob = ({ sourceLang, targetLang, settings, force, priority, owners = [] }) => ({
-    sourceLang, targetLang, settings, force, priority, items: [], owners: new Set(owners), started: false
+  const createTranslationJob = ({ sourceLang, targetLang, settings, force, priority, owners = [], youtubeSubtitle }) => ({
+    sourceLang, targetLang, settings, force, priority, youtubeSubtitle, items: [], owners: new Set(owners), controller: new AbortController()
   });
 
-  const reserveTranslation = (text, cacheKey, job) => {
+  const reserveTranslation = (text, cacheKey, reservationKey, job) => {
     let resolve, reject;
     const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
     // A reservation may fail before a foreground caller subscribes to it.
     promise.catch(() => undefined);
-    const item = { text, cacheKey, promise, resolve, reject, settled: false, source: '' };
+    const item = { text, cacheKey, reservationKey, promise, resolve, reject, settled: false, source: '' };
     job.items.push(item);
     if (!job.force) {
-      inflightTranslate.set(cacheKey, promise);
-      translationJobByKey.set(cacheKey, job);
+      inflightTranslate.set(reservationKey, promise);
+      translationJobByKey.set(reservationKey, job);
     }
     return item;
   };
@@ -1139,9 +1181,9 @@
     if (item.settled) return;
     item.settled = true;
     item.source = source;
-    if (inflightTranslate.get(item.cacheKey) === item.promise) {
-      inflightTranslate.delete(item.cacheKey);
-      translationJobByKey.delete(item.cacheKey);
+    if (inflightTranslate.get(item.reservationKey) === item.promise) {
+      inflightTranslate.delete(item.reservationKey);
+      translationJobByKey.delete(item.reservationKey);
     }
     const translated = normalizeText(translatedText);
     if (error || !translated) item.reject(error || new Error('Empty translation'));
@@ -1154,7 +1196,240 @@
     }
   };
 
+  // The selected provider still converts the original Chinese. An English-to-Chinese
+  // pass is only needed for ordinary English that survived that first translation.
+  const BROWSER_SUBTITLE_TERMS = new Map([
+    ['strict fingerprinting protection', '嚴格指紋防護'],
+    ['fingerprinting protection', '指紋防護'],
+    ['browser profile', '瀏覽器設定檔'],
+    ['profile', '設定檔'],
+    ['container', '容器']
+  ]);
+  const browserSubtitleTerms = new RegExp(
+    '\\b(?:' + Array.from(BROWSER_SUBTITLE_TERMS.keys()).join('|') + ')\\b', 'gi'
+  );
+  const browserBrand = /\b(?:Google Chrome|Mozilla Firefox|Microsoft Edge|Brave Browser|Chrome|Chromium|Firefox|Brave|Safari|Opera|Vivaldi|Arc Browser|Tor Browser|YouTube|GitHub|Microsoft|Mozilla|Windows|Linux|Android|WebGPU|Qwen|Bergamot|Gemini)\b/gi;
+  const urlOrEmail = /https?:\/\/[^\s\p{Script=Han}，。；！？、]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
+  const protectedSubtitleText = new RegExp(urlOrEmail.source + '|' + browserBrand.source, 'giu');
+  const subtitleAcronym = /\b[A-Z]{2,5}\b/g;
+  const latinWord = /\p{Script=Latin}[\p{Script=Latin}0-9]*(?:['’._-][\p{Script=Latin}0-9]+)*/gu;
+  const japaneseKana = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+  const japaneseRun = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々ー]+/gu;
+  const spanishCommand = /\b(?:abrir|activar|borrar|buscar|cerrar|desactivar|eliminar|guardar|limpiar|permitir)\s+(?:el|la|los|las|un|una|tu|su|todo|todos)(?:\s+(?!(?:and|or|then|with|for|in|on|to|from|using|please|here|there|now)\b)\p{Script=Latin}+){1,4}/giu;
+  const isProtectedSubtitleWord = (word) => !/^(?:brave|chrome|opera)$/.test(word);
+  const hanCharacter = /\p{Script=Han}/u;
+
+  const isMixedChineseSubtitle = (text, sourceLang, targetLang) => LANG.chineseScript(targetLang) === 'hant'
+    && /[A-Za-z]/.test(text)
+    && (LANG.baseLanguage(sourceLang) === 'zh'
+      || (sourceLang === 'auto' && hanCharacter.test(text) && !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)));
+
+  const subtitleLocalizationMode = (text, sourceLang, targetLang) => {
+    if (LANG.chineseScript(targetLang) === 'hant' && LANG.baseLanguage(sourceLang) === 'en') return 'english-track';
+    return isMixedChineseSubtitle(text, sourceLang, targetLang) ? 'chinese-track' : '';
+  };
+
+  const protectSubtitleTokens = async (text, mode) => {
+    const tokens = [];
+    let prefix = 'YTBBINAME';
+    while (text.toUpperCase().includes(prefix)) prefix += 'X';
+    const protect = (token) => prefix + (tokens.push(token) - 1) + 'ZX';
+    let protectedText = text.replace(protectedSubtitleText, (name) => (
+      isProtectedSubtitleWord(name) ? protect(name) : name
+    ));
+    // Run this after masking URLs and brands so letters inside them are never changed.
+    protectedText = protectedText.replace(subtitleAcronym, protect);
+    if (mode === 'chinese-track') {
+      return { protectedText: localizedSubtitleTerms(protectedText, text), tokens, prefix, mode };
+    }
+    const foreignPhrases = await findEnglishTrackForeignPhrases(protectedText);
+    let offset = 0;
+    let masked = '';
+    for (const phrase of foreignPhrases) {
+      masked += protectedText.slice(offset, phrase.start) + protect(phrase.text);
+      offset = phrase.end;
+    }
+    return { protectedText: masked + protectedText.slice(offset), tokens, prefix, mode, foreignPhrases };
+  };
+
+  const restoreSubtitleTokens = (translated, { tokens, prefix }) => {
+    if (!tokens.length) return translated;
+    const seen = new Set();
+    const restored = translated.replace(new RegExp('\\b' + prefix + '(\\d+)ZX\\b', 'gi'), (token, index) => {
+      if (!tokens[index] || seen.has(index)) return token;
+      seen.add(index);
+      return tokens[index];
+    });
+    return seen.size === tokens.length && !restored.toUpperCase().includes(prefix) ? restored : '';
+  };
+
+  const findSubtitleLatin = (text) => {
+    const protectedRanges = Array.from(text.matchAll(protectedSubtitleText))
+      .filter(([word]) => isProtectedSubtitleWord(word));
+    const phrases = [];
+    let last = null;
+    for (const match of text.matchAll(latinWord)) {
+      const word = match[0];
+      if (protectedRanges.some((span) => match.index >= span.index && match.index < span.index + span[0].length)
+        || !/^\p{Script=Latin}+(?:['’-]\p{Script=Latin}+)*$/u.test(word)
+        || (/^[A-Z]{1,5}$/.test(word) && word !== 'I' && word !== 'A') || /[a-z][A-Z]/.test(word)) {
+        last = null;
+        continue;
+      }
+      if (last && /^\s+$/.test(text.slice(last.end, match.index))) {
+        last.end = match.index + word.length;
+        last.text = text.slice(last.start, last.end);
+      } else {
+        last = { start: match.index, end: match.index + word.length, text: word };
+        phrases.push(last);
+      }
+    }
+    // Title-cased names are ambiguous in a subtitle without more context.
+    return phrases.filter(({ text: phrase }) => !/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+$/.test(phrase));
+  };
+
+  const localizedSubtitleTerms = (text, original) => {
+    const browserContext = /瀏覽器|浏览器|瀏覽環境|浏览环境|fingerprinting|\bbrowser\b|\b(?:Chrome|Firefox|Brave)\b/i.test(original);
+    // Leave URLs and email addresses intact even when their path contains a glossary term.
+    const spans = Array.from(text.matchAll(urlOrEmail));
+    return text.replace(browserSubtitleTerms, (term, index) => {
+      const key = term.toLowerCase();
+      if ((!browserContext && (key === 'profile' || key === 'container'))
+        || spans.some((span) => index >= span.index && index < span.index + span[0].length)) return term;
+      return BROWSER_SUBTITLE_TERMS.get(key);
+    });
+  };
+
+  const normalizedSubtitlePhrase = (text) => text.toLowerCase().replace(/\s+/g, ' ');
+  const subtitlePhraseKey = ({ sourceLang, text }) => sourceLang + '|' + normalizedSubtitlePhrase(text);
+
+  const isSpanishSubtitlePhrase = async (text) => {
+    try {
+      const detected = await callMaybePromise(EXT.i18n?.detectLanguage, EXT.i18n, text);
+      const [best] = (detected?.languages || []).slice().sort((a, b) => b.percentage - a.percentage);
+      if (detected?.isReliable && best) return LANG.baseLanguage(best.language) === 'es';
+    } catch (_error) {
+      // Short labels can be too short for the browser's language detector.
+    }
+    return /\b(?:abrir|activar|borrar|buscar|cerrar|desactivar|eliminar|guardar|limpiar|permitir)\s+(?:el|la|los|las|un|una|tu|su|todo|todos)\b/i.test(text);
+  };
+
+  const findEnglishTrackForeignPhrases = async (text) => {
+    const found = [];
+    for (const match of text.matchAll(japaneseRun)) {
+      if (japaneseKana.test(match[0])) found.push({ start: match.index, text: match[0], sourceLang: 'ja' });
+    }
+    for (const match of text.matchAll(spanishCommand)) {
+      // A masked product name or acronym can be the next word after a command.
+      const phrase = match[0].replace(/\s+YTBBINAME[A-Z]*$/i, '');
+      found.push({ start: match.index, text: phrase, sourceLang: 'es' });
+    }
+    // A quoted phrase has a reliable boundary even if there is English on both sides.
+    const quotes = Array.from(text.matchAll(/(?:["“‘«])(\p{Script=Latin}[\p{Script=Latin}'’\s-]{2,70})(?:["”’»])/gu)).slice(0, 2);
+    for (const match of quotes) {
+      if (await isSpanishSubtitlePhrase(match[1])) found.push({ start: match.index + 1, text: match[1], sourceLang: 'es' });
+    }
+    found.sort((a, b) => a.start - b.start || b.text.length - a.text.length);
+    let end = 0;
+    return found.filter((phrase) => {
+      if (phrase.start < end) return false;
+      end = phrase.start + phrase.text.length;
+      phrase.end = end;
+      return true;
+    });
+  };
+
+  const findSubtitleFillPhrases = ({ original, translated, mode, foreignPhrases = [] }) => {
+    const text = mode === 'chinese-track' ? localizedSubtitleTerms(translated, original) : translated;
+    const reference = mode === 'chinese-track' ? localizedSubtitleTerms(original, original) : original;
+    const originalLatin = findSubtitleLatin(reference).map(({ text }) => ' ' + normalizedSubtitlePhrase(text) + ' ');
+    const phrases = findSubtitleLatin(text)
+      .filter((phrase) => originalLatin.some((original) => original.includes(' ' + normalizedSubtitlePhrase(phrase.text) + ' ')))
+      .map((phrase) => ({ ...phrase, sourceLang: mode === 'chinese-track' ? 'en' : 'es' }));
+    if (mode === 'english-track') {
+      for (const { text: phrase, sourceLang } of foreignPhrases) {
+        for (let start = text.indexOf(phrase); start !== -1; start = text.indexOf(phrase, start + phrase.length)) {
+          phrases.push({ start, end: start + phrase.length, text: phrase, sourceLang, knownLanguage: true });
+        }
+      }
+    }
+    phrases.sort((a, b) => a.start - b.start || b.end - a.end);
+    return { text, phrases };
+  };
+
+  const fillSubtitlePhrases = async (captions, job) => {
+    const localized = captions.map(findSubtitleFillPhrases);
+    const phrases = new Map();
+    localized.forEach((caption) => caption.phrases.forEach((phrase) => {
+      const key = subtitlePhraseKey(phrase);
+      if (phrase.knownLanguage || !phrases.has(key)) phrases.set(key, phrase);
+    }));
+    const groups = new Map();
+    // Bound the work for a long batch, including language detection.
+    let detections = 0;
+    let accepted = 0;
+    for (const phrase of phrases.values()) {
+      if (phrase.sourceLang === 'es' && !phrase.knownLanguage) {
+        if (detections >= 8) continue;
+        detections += 1;
+        if (!await isSpanishSubtitlePhrase(phrase.text)) continue;
+      }
+      job.controller.signal.throwIfAborted();
+      if (!groups.has(phrase.sourceLang)) groups.set(phrase.sourceLang, []);
+      groups.get(phrase.sourceLang).push(phrase.text);
+      accepted += 1;
+      if (accepted === 8) break;
+    }
+    const translations = new Map();
+    const signal = job.controller.signal;
+    for (const [sourceLang, texts] of groups) {
+      const args = { sourceLang, targetLang: job.targetLang, settings: job.settings, priority: job.priority, signal };
+      // A standalone Spanish label is sentence-cased for the provider, while
+      // the lookup still uses its original spelling in the subtitle.
+      const modelInput = (text) => sourceLang === 'es' ? text[0].toUpperCase() + text.slice(1) : text;
+      const remember = (text, translated) => {
+        const replacement = normalizeText(translated);
+        if (hanCharacter.test(replacement) && (sourceLang !== 'ja' || !japaneseKana.test(replacement))) {
+          translations.set(subtitlePhraseKey({ sourceLang, text }), replacement);
+        }
+      };
+      if (texts.length > 1) {
+        try {
+          const { translated } = await translateBatchUsingProviders({ ...args, texts: texts.map(modelInput) });
+          texts.forEach((text, index) => remember(text, translated[index]));
+        } catch (error) {
+          signal.throwIfAborted();
+          if (job.settings.debug) log('Subtitle phrase batch unavailable', error);
+        }
+      }
+      for (const text of texts.filter((text) => !translations.has(subtitlePhraseKey({ sourceLang, text }))).slice(0, 3)) {
+        try {
+          remember(text, await translateUsingProviders({ ...args, normalized: modelInput(text) }));
+        } catch (error) {
+          signal.throwIfAborted();
+          if (job.settings.debug) log('Subtitle phrase unavailable', error);
+        }
+      }
+    }
+    return localized.map(({ text, phrases }) => {
+      let result = '';
+      let offset = 0;
+      for (const phrase of phrases) {
+        const translated = translations.get(subtitlePhraseKey(phrase));
+        if (!translated || phrase.start < offset) continue;
+        result += text.slice(offset, phrase.start) + translated;
+        offset = phrase.end;
+      }
+      return result + text.slice(offset);
+    });
+  };
+
+  const subtitleCacheScope = (settings, request, sourceLang, targetLang, text) =>
+    request && subtitleLocalizationMode(text, sourceLang, targetLang)
+      ? settings.translationCacheScope + ':mixed-hant-2' : settings.translationCacheScope;
+
   const executeTranslationJob = async (job) => {
+    const signal = job.controller.signal;
     const items = job.items.filter((item) => {
       if (!job.force && translateCache.has(item.cacheKey)) {
         settleTranslationItem(item, job, translateCache.get(item.cacheKey), null, 'cache');
@@ -1162,26 +1437,61 @@
       }
       return !item.settled;
     });
+    const mixed = new Map();
+    if (job.youtubeSubtitle) {
+      await Promise.all(items.map(async (item) => {
+        const mode = subtitleLocalizationMode(item.text, job.sourceLang, job.targetLang);
+        if (mode) mixed.set(item, await protectSubtitleTokens(item.text, mode));
+      }));
+      if (signal.aborted) return;
+    }
     if (job.useBatch && items.length >= 2) {
       try {
         const result = await translateBatchUsingProviders({
-          texts: items.map((item) => item.text), sourceLang: job.sourceLang, targetLang: job.targetLang, settings: job.settings,
-          priority: job.priority
+          texts: items.map((item) => mixed.get(item)?.protectedText || item.text), sourceLang: job.sourceLang, targetLang: job.targetLang, settings: job.settings,
+          priority: job.priority, signal
         });
+        const mixedCaptions = [];
+        const source = `batch:${result.provider}`;
         items.forEach((item, index) => {
-          if (normalizeText(result.translated?.[index])) settleTranslationItem(item, job, result.translated[index], null, `batch:${result.provider}`);
+          let translated = normalizeText(result.translated?.[index]);
+          if (!translated) return;
+          const protectedTokens = mixed.get(item);
+          if (protectedTokens) {
+            translated = restoreSubtitleTokens(translated, protectedTokens);
+            if (translated) mixedCaptions.push({
+              item, original: item.text, translated, mode: protectedTokens.mode, foreignPhrases: protectedTokens.foreignPhrases
+            });
+          } else {
+            settleTranslationItem(item, job, translated, null, source);
+          }
         });
+        if (mixedCaptions.length) {
+          const translations = await fillSubtitlePhrases(mixedCaptions, job);
+          mixedCaptions.forEach(({ item }, index) => settleTranslationItem(item, job, translations[index], null, source));
+        }
       } catch (error) {
         if (job.settings.debug) log('batch failed; falling back to singles', error);
       }
     }
     // Resolve each item as soon as it finishes, including the single fallback.
-    for (const item of items.filter((entry) => !entry.settled)) {
+    for (const item of items) {
+      if (signal.aborted) break;
+      if (item.settled) continue;
       try {
-        const translated = await translateUsingProviders({
-          normalized: item.text, sourceLang: job.sourceLang, targetLang: job.targetLang, settings: job.settings,
-          priority: job.priority
+        const protectedTokens = mixed.get(item);
+        let translated = await translateUsingProviders({
+          normalized: protectedTokens?.protectedText || item.text, sourceLang: job.sourceLang, targetLang: job.targetLang, settings: job.settings,
+          priority: job.priority, signal
         });
+        if (protectedTokens) {
+          // Some providers rewrite unknown identifiers. In that case keep the
+          // original wording and names, and still localize recognized terms.
+          translated = restoreSubtitleTokens(normalizeText(translated), protectedTokens) || item.text;
+          [translated] = await fillSubtitlePhrases([{
+            original: item.text, translated, mode: protectedTokens.mode, foreignPhrases: protectedTokens.foreignPhrases
+          }], job);
+        }
         settleTranslationItem(item, job, translated, null, job.useBatch ? 'single-fallback' : 'single');
       } catch (error) {
         settleTranslationItem(item, job, '', error, 'failed');
@@ -1189,28 +1499,33 @@
     }
   };
 
-  const MAX_FOREGROUND_JOBS = 3;
-  const MAX_PREFETCH_JOBS = 1;
+  const TRANSLATION_JOB_LIMITS = { foreground: 3, bergamot: 1, prefetch: 1 };
+  const activeJobs = { foreground: 0, bergamot: 0, prefetch: 0 };
+  const translationJobLane = (job) => {
+    if (job.priority === 0) return 'prefetch';
+    // First-time model downloads shouldn't occupy slots for whichever provider the user selects next.
+    return job.settings.translationProvider === 'bergamot' ? 'bergamot' : 'foreground';
+  };
 
   const drainTranslationJobs = () => {
     // Foreground and prefetch jobs have separate worker budgets, so a slow
     // prefetch batch can never occupy the slot the visible subtitle needs.
     while (true) {
       translationJobs.sort((a, b) => b.priority - a.priority);
-      const index = translationJobs.findIndex((job) => (job.priority > 0
-        ? activeTranslationJobs - activePrefetchJobs < MAX_FOREGROUND_JOBS
-        : activePrefetchJobs < MAX_PREFETCH_JOBS));
+      const index = translationJobs.findIndex((job) => {
+        const lane = translationJobLane(job);
+        return activeJobs[lane] < TRANSLATION_JOB_LIMITS[lane];
+      });
       if (index < 0) return;
       const job = translationJobs.splice(index, 1)[0];
-      const isPrefetch = job.priority === 0;
-      job.started = true;
-      activeTranslationJobs += 1;
-      if (isPrefetch) activePrefetchJobs += 1;
+      const lane = translationJobLane(job);
+      runningTranslationJobs.add(job);
+      activeJobs[lane] += 1;
       executeTranslationJob(job).catch((error) => {
         job.items.forEach((item) => settleTranslationItem(item, job, '', error, 'failed'));
       }).finally(() => {
-        activeTranslationJobs -= 1;
-        if (isPrefetch) activePrefetchJobs -= 1;
+        runningTranslationJobs.delete(job);
+        activeJobs[lane] -= 1;
         drainTranslationJobs();
       });
     }
@@ -1228,27 +1543,40 @@
     Promise.resolve().then(drainTranslationJobs);
   };
 
-  const cancelObsoletePrefetch = (tabId, contextId) => {
+  const cancelledPrefetchResult = () => ({ ok: true, count: 0, results: [], errors: [], mode: 'cancelled' });
+
+  const cancelObsoletePrefetch = (tabId, contextId, stopActive = false) => {
     if (tabId == null) return;
     const prefix = `tab:${tabId}|`;
     const currentOwner = `${prefix}${contextId || ''}`;
+    const obsolete = (owner) => owner.startsWith(prefix) && owner !== currentOwner;
+    if (stopActive) {
+      for (const request of youtubeSubtitleRequests) {
+        if (obsolete(request.owner)) request.cancelled = true;
+      }
+    }
     for (let index = prefetchBatchQueue.length - 1; index >= 0; index -= 1) {
       const item = prefetchBatchQueue[index];
-      if (item.owner?.startsWith(prefix) && item.owner !== currentOwner) {
+      if (obsolete(item.owner)) {
         prefetchBatchQueue.splice(index, 1);
-        item.resolve({ ok: true, count: 0, results: [], errors: [], mode: 'cancelled' });
+        item.resolve(cancelledPrefetchResult());
       }
     }
+    const cancelIfUnowned = (job) => {
+      if (!stopActive && job.priority > 0) return false;
+      for (const owner of job.owners) {
+        if (obsolete(owner)) job.owners.delete(owner);
+      }
+      if (job.owners.size) return false;
+      const error = new Error('PREFETCH_CANCELLED');
+      job.controller.abort(error);
+      job.items.forEach((item) => settleTranslationItem(item, job, '', error, 'cancelled'));
+      return true;
+    };
     for (let index = translationJobs.length - 1; index >= 0; index -= 1) {
-      const job = translationJobs[index];
-      job.owners.forEach((owner) => {
-        if (owner.startsWith(prefix) && owner !== currentOwner) job.owners.delete(owner);
-      });
-      if (job.priority === 0 && job.owners.size === 0) {
-        translationJobs.splice(index, 1);
-        job.items.forEach((item) => settleTranslationItem(item, job, '', new Error('PREFETCH_CANCELLED'), 'cancelled'));
-      }
+      if (cancelIfUnowned(translationJobs[index])) translationJobs.splice(index, 1);
     }
+    if (stopActive) runningTranslationJobs.forEach(cancelIfUnowned);
   };
 
   const getBatchSize = (settings) => {
@@ -1331,8 +1659,8 @@ ${text}
   // Free endpoints without a batch API get one framed request per group. If the
   // provider rewrites the markers we do not bisect or retry: the job falls back
   // to single requests, and that provider skips marker batches for a while.
-  const translateDelimiterGroup = async (provider, { texts, sourceLang, targetLang, settings, priority }) => {
-    const translatedMarked = await callProvider(provider, { text: buildMarkedBatchInput(texts), sourceLang, targetLang, settings, priority });
+  const translateDelimiterGroup = async (provider, { texts, sourceLang, targetLang, settings, priority, signal }) => {
+    const translatedMarked = await callProvider(provider, { text: buildMarkedBatchInput(texts), sourceLang, targetLang, settings, priority, signal });
     const parts = splitFramedTranslation(translatedMarked, texts.length) || splitMarkedTranslation(translatedMarked, texts.length);
     if (!parts || parts.some((part) => /YTBBI/i.test(part))) {
       throw new BatchFormatError(provider, `${PROVIDERS[provider]?.label || provider} batch markers were not preserved.`);
@@ -1340,14 +1668,14 @@ ${text}
     return parts;
   };
 
-  const translateBatchViaDelimiter = async (provider, { texts, sourceLang, targetLang, settings, priority }) => {
+  const translateBatchViaDelimiter = async (provider, { texts, sourceLang, targetLang, settings, priority, signal }) => {
     if ((markerUnreliableUntil.get(provider) || 0) > now()) {
       throw new BatchFormatError(provider, `${PROVIDERS[provider]?.label || provider} marker batches are paused.`);
     }
     const result = [];
     try {
       for (const group of splitIntoBatches(texts, DELIMITER_SAFE_BATCH_SIZE)) {
-        result.push(...await translateDelimiterGroup(provider, { texts: group, sourceLang, targetLang, settings, priority }));
+        result.push(...await translateDelimiterGroup(provider, { texts: group, sourceLang, targetLang, settings, priority, signal }));
       }
     } catch (error) {
       if (error?.batchFormat) markerUnreliableUntil.set(provider, now() + MARKER_COOLDOWN_MS);
@@ -1358,7 +1686,7 @@ ${text}
 
   const translateBatchViaMicrosoftAzure = (args) => microsoftTranslateTexts(args);
 
-  const translateBatchViaCloudV2 = async ({ texts, sourceLang, targetLang, settings, priority }) => {
+  const translateBatchViaCloudV2 = async ({ texts, sourceLang, targetLang, settings, priority, signal }) => {
     const provider = 'cloud-v2';
     const apiKey = String(settings.googleCloudApiKey || '').trim();
     if (!apiKey) throw new ProviderError(provider, 'NO_GOOGLE_CLOUD_API_KEY', 0);
@@ -1370,7 +1698,7 @@ ${text}
     if (source && source !== 'auto') body.set('source', source);
     const response = await fetchWithTimeout(provider, `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: body.toString(), credentials: 'omit', cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data?.error?.message || `Cloud Translation API v2 batch failed: ${response.status}`;
@@ -1384,7 +1712,7 @@ ${text}
     return result;
   };
 
-  const translateBatchViaCloudV3Proxy = async ({ texts, sourceLang, targetLang, settings, priority }) => {
+  const translateBatchViaCloudV3Proxy = async ({ texts, sourceLang, targetLang, settings, priority, signal }) => {
     const provider = 'cloud-v3-proxy';
     const proxyUrl = String(settings.cloudV3ProxyUrl || '').trim();
     if (!proxyUrl) throw new ProviderError(provider, 'NO_CLOUD_V3_PROXY_URL', 0);
@@ -1393,7 +1721,7 @@ ${text}
     if (source && source !== 'auto') payload.sourceLanguageCode = source;
     const response = await fetchWithTimeout(provider, proxyUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), credentials: 'omit', cache: 'no-store'
-    }, priority);
+    }, priority, signal);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data?.error?.message || data?.error || `Cloud Translation API v3 proxy batch failed: ${response.status}`;
@@ -1407,8 +1735,8 @@ ${text}
     return result;
   };
 
-  const translateBatchViaLibreTranslate = async ({ texts, sourceLang, targetLang, settings, priority }) => {
-    const { data } = await libreTranslateRequest({ q: texts, sourceLang, targetLang, settings, priority });
+  const translateBatchViaLibreTranslate = async ({ texts, sourceLang, targetLang, settings, priority, signal }) => {
+    const { data } = await libreTranslateRequest({ q: texts, sourceLang, targetLang, settings, priority, signal });
     const translated = data?.translatedText;
     const result = Array.isArray(translated)
       ? translated.map((item) => normalizeText(decodeHtml(item)))
@@ -1426,13 +1754,14 @@ ${text}
     if (provider === 'microsoft-azure') return translateBatchViaMicrosoftAzure(args);
     if (provider === 'deepl') return deeplTranslateTexts(args);
     if (provider === 'bergamot') return translateBatchViaBergamot(args);
+    if (provider === 'qwen') return translateBatchViaQwen(args);
     if (provider === 'libretranslate') return translateBatchViaLibreTranslate(args);
     // Free Google, Google Dictionary, Lingva, and MyMemory do not reliably expose
     // a formal batch API to browser extensions. Use a guarded delimiter batch.
     return translateBatchViaDelimiter(provider, args);
   };
 
-  const translateBatchUsingProviders = async ({ texts, sourceLang, targetLang, settings, priority = 0 }) => {
+  const translateBatchUsingProviders = async ({ texts, sourceLang, targetLang, settings, priority = 0, signal }) => {
     const order = getProviderOrder(settings);
     const errors = [];
     const activeProviders = order.filter((provider) => !isProviderCoolingDown(provider));
@@ -1440,11 +1769,12 @@ ${text}
 
     for (const provider of providersToTry) {
       try {
-        const task = () => callProviderBatch(provider, { texts, sourceLang, targetLang, settings, priority });
-        const translated = await retryProviderTask(task, attemptsFor(provider, priority));
+        const task = () => callProviderBatch(provider, { texts, sourceLang, targetLang, settings, priority, signal });
+        const translated = await retryProviderTask(task, attemptsFor(provider, priority), signal);
         markProviderSuccess(provider);
         return { provider, translated };
       } catch (error) {
+        signal?.throwIfAborted();
         errors.push(`${PROVIDERS[provider]?.label || provider}: ${error.message || String(error)}`);
         if (settings.debug) log('batch provider failed', provider, error);
         // A healthy provider that only mangled markers is not a failure, and
@@ -1458,8 +1788,9 @@ ${text}
     throw new Error(`All batch translation providers failed. ${errors.join(' | ')}`);
   };
 
-  const translateBatch = async ({ texts, sourceLang, targetLang, force = false, priority = 1, owners = ['shared'] }) => {
+  const translateBatch = async ({ texts, sourceLang, targetLang, force = false, priority = 1, owners = ['shared'], request }) => {
     const settings = await getSettings();
+    if (request?.cancelled) return cancelledPrefetchResult();
     const src = sourceLang || settings.sourceLang || 'auto';
     const tgt = targetLang || settings.targetLang || 'zh-TW';
     const normalizedTexts = Array.from(new Set((Array.isArray(texts) ? texts : []).map(normalizeText).filter(Boolean))).slice(0, MAX_PREFETCH_TEXTS_PER_REQUEST);
@@ -1467,29 +1798,32 @@ ${text}
     const errors = [];
     const pending = [];
     const jobs = [];
-    const batchSize = settings.batchTranslationEnabled !== false ? getBatchSize(settings) : 1;
+    const requestedBatchSize = settings.batchTranslationEnabled !== false ? getBatchSize(settings) : 1;
+    // Keep generation groups short so visible subtitles can run between them.
+    const batchSize = settings.translationProvider === 'qwen' ? Math.min(requestedBatchSize, QWEN_BATCH_SIZE) : requestedBatchSize;
     for (const text of normalizedTexts) {
-      const cacheKey = makeTranslateCacheKey(src, tgt, text, settings.translationCacheScope);
+      const cacheKey = makeTranslateCacheKey(src, tgt, text, subtitleCacheScope(settings, request, src, tgt, text));
       if (!force && translateCache.has(cacheKey)) {
         results.push({ text, translatedText: translateCache.get(cacheKey), source: 'cache' });
         continue;
       }
-      if (!force && inflightTranslate.has(cacheKey)) {
-        if (priority > 0) promoteTranslationJob(cacheKey);
-        const existingJob = translationJobByKey.get(cacheKey);
+      const reservationKey = makeReservationKey(cacheKey, request);
+      if (!force && inflightTranslate.has(reservationKey)) {
+        if (priority > 0) promoteTranslationJob(reservationKey);
+        const existingJob = translationJobByKey.get(reservationKey);
         owners.forEach((owner) => existingJob?.owners.add(owner));
-        pending.push(inflightTranslate.get(cacheKey)
+        pending.push(inflightTranslate.get(reservationKey)
           .then((translatedText) => results.push({ text, translatedText, source: 'inflight' }))
           .catch((error) => errors.push({ text, error: error.message || String(error) })));
         continue;
       }
       let job = jobs[jobs.length - 1];
       if (!job || job.items.length >= batchSize) {
-        job = createTranslationJob({ sourceLang: src, targetLang: tgt, settings, force, priority, owners });
+        job = createTranslationJob({ sourceLang: src, targetLang: tgt, settings, force, priority, owners, youtubeSubtitle: !!request });
         job.useBatch = batchSize > 1;
         jobs.push(job);
       }
-      const item = reserveTranslation(text, cacheKey, job);
+      const item = reserveTranslation(text, cacheKey, reservationKey, job);
       pending.push(item.promise
         .then((translatedText) => results.push({ text, translatedText, source: item.source }))
         .catch((error) => errors.push({ text, error: error.message || String(error) })));
@@ -1675,7 +2009,14 @@ ${text}
   const lookupWord = async ({ term, context, url, title, targetLang }) => {
     const normalized = normalizeTerm(term);
     if (!normalized) throw new Error('EMPTY_LOOKUP_TERM');
-    const target = targetLang || (await getSettings()).targetLang || DEFAULT_SETTINGS.targetLang;
+    const settings = await getSettings();
+    const target = targetLang || settings.targetLang || DEFAULT_SETTINGS.targetLang;
+    if (settings.translationProvider === 'qwen' || settings.translationProvider === 'bergamot') {
+      // A clicked word also comes from the subtitles and uses the selected local provider.
+      const meaningZh = await translateText({ text: normalized, sourceLang: 'en', targetLang: target });
+      return { term: normalized, meaningZh, targetLang: target, context: normalizeText(context || ''),
+        url: url || '', title: title || '', lookedUpAt: new Date().toISOString() };
+    }
     const key = `${normalized.toLowerCase()}|${target}`;
     const withContext = (entry) => ({ ...entry, context: normalizeText(context || ''), url: url || '', title: title || '', lookedUpAt: new Date().toISOString() });
     if (dictionaryCache.has(key)) return withContext(dictionaryCache.get(key));
@@ -1768,26 +2109,28 @@ ${text}
     batch.forEach((item) => {
       const src = item.sourceLang || 'auto';
       const tgt = item.targetLang || DEFAULT_SETTINGS.targetLang;
-      const key = `${src}|${tgt}`;
+      const key = JSON.stringify([src, tgt, item.request ? item.owner : '']);
       if (!groups.has(key)) groups.set(key, { sourceLang: src, targetLang: tgt, items: [] });
       groups.get(key).items.push(item);
     });
 
-    for (const groupData of groups.values()) {
+    await Promise.all(Array.from(groups.values(), async (groupData) => {
       const items = groupData.items;
       const allTexts = Array.from(new Set(items.flatMap((item) => item.texts).map(normalizeText).filter(Boolean)));
       if (!allTexts.length) {
         items.forEach((item) => item.resolve({ ok: true, count: 0, results: [], errors: [], mode: 'empty' }));
-        continue;
+        return;
       }
 
       try {
         const combinedResults = [];
         const combinedErrors = [];
         const responseModes = [];
+        const request = items[0].request;
         for (const chunk of splitIntoBatches(allTexts, MAX_PREFETCH_TEXTS_PER_REQUEST)) {
+          if (request?.cancelled) break;
           const response = await translateBatch({ texts: chunk, sourceLang: groupData.sourceLang, targetLang: groupData.targetLang,
-            priority: 0, owners: items.map((item) => item.owner || 'shared') });
+            priority: 0, owners: items.map((item) => item.owner), request });
           combinedResults.push(...(response.results || []));
           combinedErrors.push(...(response.errors || []));
           if (response.mode) responseModes.push(response.mode);
@@ -1796,6 +2139,10 @@ ${text}
         const resultMap = new Map(combinedResults.map((item) => [normalizeText(item.text), item]));
         const errorMap = new Map(combinedErrors.map((item) => [normalizeText(item.text), item]));
         items.forEach((item) => {
+          if (item.request?.cancelled) {
+            item.resolve(cancelledPrefetchResult());
+            return;
+          }
           const requestedKeys = new Set(item.texts.map(normalizeText).filter(Boolean));
           const results = Array.from(requestedKeys).map((text) => resultMap.get(text)).filter(Boolean);
           const errors = Array.from(requestedKeys).map((text) => errorMap.get(text)).filter(Boolean);
@@ -1811,17 +2158,18 @@ ${text}
       } catch (error) {
         items.forEach((item) => item.reject(error));
       }
-    }
+    }));
   };
 
-  const prefetchTranslations = async ({ texts, sourceLang, targetLang, owner = 'shared' }) => {
+  const prefetchTranslations = async ({ texts, sourceLang, targetLang, owner = 'shared', request }) => {
     const settings = await getSettings();
+    if (request?.cancelled) return cancelledPrefetchResult();
     const normalizedTexts = Array.from(new Set((texts || []).map(normalizeText).filter(Boolean))).slice(0, MAX_PREFETCH_TEXTS_PER_REQUEST);
     const cacheKey = JSON.stringify([settings.translationCacheScope, owner, sourceLang || 'auto', targetLang || DEFAULT_SETTINGS.targetLang, normalizedTexts]);
     if (prefetchBatchInflight.has(cacheKey)) return prefetchBatchInflight.get(cacheKey);
 
     const promise = new Promise((resolve, reject) => {
-      prefetchBatchQueue.push({ texts: normalizedTexts, sourceLang: sourceLang || 'auto', targetLang: targetLang || DEFAULT_SETTINGS.targetLang, owner, resolve, reject });
+      prefetchBatchQueue.push({ texts: normalizedTexts, sourceLang: sourceLang || 'auto', targetLang: targetLang || DEFAULT_SETTINGS.targetLang, owner, request, resolve, reject });
       if (!prefetchBatchTimer) {
         prefetchBatchTimer = setTimeout(flushPrefetchBatchQueue, 100);
       }
@@ -1831,38 +2179,120 @@ ${text}
     return promise;
   };
 
-  // Bergamot has no language detection. Content scripts send the caption
-  // track's language as `sourceHint`; it is used only when the selected
-  // provider chain includes Bergamot, so cloud providers keep auto-detect.
-  const resolveSourceLang = async (sourceLang, sourceHint) => {
+  // Use caption-track metadata for local engines. The cloud providers keep
+  // their normal auto-detection behavior.
+  const resolveSourceLang = async (sourceLang, sourceHint, text = '') => {
     if (sourceLang && sourceLang !== 'auto') return sourceLang;
     const settings = await getSettings();
-    if (!getProviderOrder(settings).includes('bergamot')) return sourceLang || 'auto';
-    return String(sourceHint || '').trim() || 'auto';
+    const provider = settings.translationProvider;
+    if (provider !== 'bergamot' && provider !== 'qwen') return 'auto';
+    const hint = String(sourceHint || '').trim();
+    if (hint && hint !== 'auto') return hint;
+    if (provider !== 'bergamot' || !text) return 'auto';
+    if (/[\u3040-\u30ff]/u.test(text)) return 'ja';
+    if (/[\uac00-\ud7af]/u.test(text)) return 'ko';
+    try {
+      const result = await callMaybePromise(EXT.i18n.detectLanguage, EXT.i18n, text);
+      if (result?.isReliable) {
+        const [best] = result.languages.slice().sort((a, b) => b.percentage - a.percentage);
+        if (best?.language && best.language !== 'und') return best.language;
+      }
+    } catch (_error) {
+      // Without enough evidence, Bergamot reports that the source is unknown.
+    }
+    return 'auto';
+  };
+
+  const loadNiconicoComments = async (config, sender) => {
+    let watch;
+    let server;
+    try {
+      watch = new URL(sender?.url || sender?.tab?.url || 'about:blank');
+      server = new URL(config?.server);
+    } catch {
+      return { ok: false, error: 'INVALID_NICONICO_COMMENT_REQUEST' };
+    }
+    if (watch.origin !== 'https://www.nicovideo.jp' || !watch.pathname.startsWith('/watch/')
+      || server.protocol !== 'https:' || server.username || server.password || server.port
+      || !/^(?:[a-z0-9-]+\.)?nvcomment\.nicovideo\.jp$/.test(server.hostname)
+      || typeof config.threadKey !== 'string' || !Array.isArray(config.params?.targets)) {
+      return { ok: false, error: 'INVALID_NICONICO_COMMENT_REQUEST' };
+    }
+    const url = new URL('/v1/threads?pc=1', server.origin);
+    const response = await fetch(url, {
+      method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000),
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8', 'X-Client-OS-Type': 'others' },
+      body: JSON.stringify({
+        params: { targets: config.params.targets, language: 'ja-jp' },
+        threadKey: config.threadKey, additionals: {}
+      })
+    });
+    const result = response.ok ? await response.json() : null;
+    if (!Array.isArray(result?.data?.threads)) {
+      return { ok: false, error: 'NICONICO_COMMENT_API_' + (result?.meta?.errorCode || response.status) };
+    }
+    return {
+      ok: true,
+      threads: result.data.threads.map(({ fork, comments }) => ({
+        fork, comments: Array.isArray(comments) ? comments.map(({ id, body, vposMs, commands }) => ({ id, body, vposMs, commands })) : []
+      }))
+    };
+  };
+
+  const handleSubtitleTranslation = async (message, sender) => {
+    const prefetch = message.type === 'YTBBI_PREFETCH_TRANSLATIONS';
+    const scoped = message.youtubeSubtitle === true && sender?.tab?.id != null;
+    const owner = (scoped || (prefetch && sender?.tab?.id != null))
+      ? `tab:${sender.tab.id}|${message.contextId || ''}` : 'shared';
+    const request = scoped ? { owner, cancelled: false } : undefined;
+    if (request) youtubeSubtitleRequests.add(request);
+    try {
+      const sample = prefetch ? (Array.isArray(message.texts) ? message.texts.slice(0, 8).join(' ') : '') : String(message.text || '');
+      const sourceLang = await resolveSourceLang(message.sourceLang, message.sourceHint, sample.slice(0, 1500));
+      if (prefetch) {
+        return await prefetchTranslations({ texts: message.texts, sourceLang, targetLang: message.targetLang || DEFAULT_SETTINGS.targetLang,
+          owner, request });
+      }
+      const translatedText = await translateText({ text: message.text, sourceLang, targetLang: message.targetLang,
+        force: !!message.force, owner, request });
+      return { ok: true, translatedText };
+    } finally {
+      if (request) youtubeSubtitleRequests.delete(request);
+    }
   };
 
   const handleMessage = async (message, sender) => {
     if (!message || typeof message !== 'object') return { ok: false, error: 'EMPTY_MESSAGE' };
     switch (message.type) {
-      case 'YTBBI_TRANSLATE_TEXT': {
-        const sourceLang = await resolveSourceLang(message.sourceLang, message.sourceHint);
-        const translatedText = await translateText({ text: message.text, sourceLang, targetLang: message.targetLang, force: !!message.force });
-        return { ok: true, translatedText };
+      case 'YTBBI_NICONICO_COMMENTS': return loadNiconicoComments(message.config, sender);
+      case 'YTBBI_FREE_ENDPOINT_STATUS':
+        if (sender?.url?.split(/[?#]/, 1)[0] !== EXT.runtime.getURL('popup/popup.html')) return { ok: false };
+        return { ok: true, result: await getFreeEndpointStatus(message) };
+      case 'YTBBI_TRANSLATE_TEXT':
+      case 'YTBBI_PREFETCH_TRANSLATIONS':
+        return handleSubtitleTranslation(message, sender);
+      case 'YTBBI_QWEN_STATUS':
+      case 'YTBBI_QWEN_PREPARE':
+      case 'YTBBI_QWEN_CLEAR': {
+        if (sender?.url?.split(/[?#]/, 1)[0] !== EXT.runtime.getURL('popup/popup.html')) {
+          return { ok: false, error: 'QWEN_SETTINGS_ONLY' };
+        }
+        const engine = globalThis.YTBBI_QWEN;
+        if (!engine) return { ok: false, error: 'QWEN_WEBGPU_UNAVAILABLE' };
+        if (message.type === 'YTBBI_QWEN_PREPARE') await engine.prepare(true);
+        if (message.type === 'YTBBI_QWEN_CLEAR') await engine.clear();
+        return { ok: true, status: await engine.status() };
       }
-      case 'YTBBI_PREFETCH_TRANSLATIONS': return prefetchTranslations({ texts: message.texts,
-        sourceLang: await resolveSourceLang(message.sourceLang || 'auto', message.sourceHint),
-        targetLang: message.targetLang || DEFAULT_SETTINGS.targetLang,
-        owner: sender?.tab?.id == null ? 'shared' : `tab:${sender.tab.id}|${message.contextId || ''}` });
       case 'YTBBI_BERGAMOT_STATUS': return { ok: true, status: await globalThis.YTBBI_BERGAMOT.getStatus() };
       case 'YTBBI_BERGAMOT_PREPARE': {
         const settings = await getSettings();
-        await globalThis.YTBBI_BERGAMOT.prepare({ sourceLang: message.sourceLang || 'en', targetLang: message.targetLang || settings.targetLang });
+        await globalThis.YTBBI_BERGAMOT.prepare({ sourceLang: message.sourceLang, targetLang: message.targetLang || settings.targetLang });
         return { ok: true, status: await globalThis.YTBBI_BERGAMOT.getStatus() };
       }
       case 'YTBBI_BERGAMOT_LIST': return { ok: true, directions: await globalThis.YTBBI_BERGAMOT.listDirections() };
       case 'YTBBI_BERGAMOT_CLEAR': return globalThis.YTBBI_BERGAMOT.clearModels();
       case 'YTBBI_CANCEL_PREFETCH': {
-        cancelObsoletePrefetch(sender?.tab?.id, message.contextId);
+        cancelObsoletePrefetch(sender?.tab?.id, message.contextId, message.stopActive === true);
         return { ok: true };
       }
       case 'YTBBI_TRANSLATE_BATCH': return translateBatch({ texts: message.texts, sourceLang: message.sourceLang || 'auto', targetLang: message.targetLang || DEFAULT_SETTINGS.targetLang, force: !!message.force });

@@ -1,4 +1,6 @@
-# AMO 上架說明（v0.61.0）
+# AMO 上架說明（v0.61.0 歷史紀錄）
+
+以下審核說明僅對應 v0.61.0 的套件內容。後續版本的功能和套件來源請查閱 [版本紀錄](../../CHANGELOG.md)、[Bergamot 來源](../../vendor/bergamot/README.md) 和 [Qwen 執行檔來源](../../vendor/qwen/README.md)。
 
 ## 上傳步驟
 

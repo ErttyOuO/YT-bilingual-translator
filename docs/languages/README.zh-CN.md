@@ -6,6 +6,14 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 
 ![界面预览](../assets/hero-zh.png)
 
+## v0.62.11 源码更新
+
+- 关闭 YouTube CC 会取消当前标签页排队的字幕翻译。已经发送的请求失败后停止重试与备用翻译。重新打开 CC 会从当前进度恢复预译。
+- 有完整字幕时间轴时，所有 YouTube 翻译来源都先翻还没开始的第 5～7 句，再补上来得及显示的字幕。
+- 自动免费依次使用 Google Dictionary 和 MyMemory。桌面 Firefox 也提供 Bergamot 和实验性的本地 Qwen 1.5B。YouTube、Twitch Live 和 Niconico 各自有独立开关。
+
+[版本说明](../releases/v0.62.11.md) · [测试记录](../TEST_CHECKLIST.md)
+
 ## 主要功能
 
 - 同时显示 YouTube 原文字幕与所选目标语言翻译。

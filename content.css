@@ -4,6 +4,33 @@
   --ytbbi-max-width: 92%;
 }
 
+.ytbbi-playback-wait {
+  position: absolute;
+  z-index: 100;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #171717ed;
+  color: #fff;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.ytbbi-playback-wait button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: #fff;
+  color: #171717;
+  cursor: pointer;
+}
+
 .ytbbi-overlay {
   position: fixed;
   left: 50%;

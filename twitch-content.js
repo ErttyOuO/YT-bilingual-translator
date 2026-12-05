@@ -296,15 +296,17 @@
     button.classList.toggle('tbt-twitch-player-toggle-on', enabled);
     button.classList.toggle('tbt-twitch-player-toggle-off', !enabled);
     button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    const title = enabled ? t('twitchPlayerToggleOnTitle') : t('twitchPlayerToggleOffTitle');
+    button.disabled = !state.settings.enabled;
+    const title = button.disabled ? t('globalSwitchOff') : t(enabled ? 'twitchPlayerToggleOnTitle' : 'twitchPlayerToggleOffTitle');
     button.title = title;
     button.setAttribute('aria-label', title);
   };
 
   const setTwitchBilingualEnabled = async (enabled) => {
+    if (!state.settings.enabled) return;
     const next = !!enabled;
-    state.settings = { ...state.settings, enabled: next ? true : state.settings.enabled, twitchEnabled: next };
-    await callMaybePromise(EXT.storage.local.set, EXT.storage.local, next ? { enabled: true, twitchEnabled: true } : { twitchEnabled: false });
+    state.settings = { ...state.settings, twitchEnabled: next };
+    await callMaybePromise(EXT.storage.local.set, EXT.storage.local, { twitchEnabled: next });
     updatePlayerToggleState();
     state.requestSeq += 1;
     clearTimeout(state.mergeTimer);
@@ -595,6 +597,10 @@
 
     state.currentDisplayText = text;
     const seq = ++state.requestSeq;
+    if (!state.settings.showTranslation) {
+      showOverlay({ original: text, translation: '' });
+      return;
+    }
     const cached = state.translationCache.get(text);
     if (cached) {
       showOverlay({ original: text, translation: cached });

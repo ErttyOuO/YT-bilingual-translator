@@ -2,18 +2,17 @@
 
 ## Recommended default
 
-Use `免費 Google 翻譯` for personal testing. It does not require API Key or Google Cloud Project.
+Auto Free tries Google Dictionary and falls back to MyMemory. Both accept requests without a key. The Translation tab lists the last check from this browser and supports manual checks.
 
 ## Provider comparison
 
 | Provider | API Key | Cloud Project | Notes |
 |---|---:|---:|---|
-| Free Google | No | No | Best MVP quality, unofficial endpoint |
-| Google Cloud v2 | Yes | Yes | Official API, better for production |
+| Google Dictionary | No | No | Unofficial Google endpoint. The GTX endpoint was removed after repeated HTTP 429 responses. |
+| MyMemory | No | No | Public API with a 5,000-character daily anonymous allowance. |
+| Google Cloud Basic v2 | Yes | Yes | Standard text translation credits up to US$10 for the first 500,000 characters each month. Billing must be enabled. |
 | Google Cloud v3 Proxy | Proxy auth | Yes | Best production design, requires backend |
-| LibreTranslate | Optional | No | Open source, quality varies |
+| LibreTranslate | Managed instance requires a key | No | Self-hosted instances can allow key-free usage. |
 | Lingva | No | No | Public instance stability varies |
 
-## Important
-
-Free providers may fail because of rate limits, CORS, endpoint changes, or public instance outages. For a public release, keep Google Cloud / backend proxy as an optional production path.
+[Google Cloud pricing](https://cloud.google.com/translate/pricing) · [MyMemory limits](https://mymemory.translated.net/doc/usagelimits.php) · [LibreTranslate API usage](https://docs.libretranslate.com/guides/api_usage/)

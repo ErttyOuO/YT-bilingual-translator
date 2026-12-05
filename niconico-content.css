@@ -1,0 +1,13 @@
+.ytbbi-nico-overlay {
+  position: absolute !important;
+  z-index: 1;
+  pointer-events: none !important;
+}
+
+.ytbbi-nico-overlay[hidden] {
+  display: none !important;
+}
+
+.ytbbi-nico-native-hidden {
+  opacity: 0 !important;
+}

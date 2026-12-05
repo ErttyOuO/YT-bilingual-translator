@@ -11,6 +11,8 @@ v0.2.0 改成以下兩種正式路線：
 
 ## Basic v2 API Key 模式
 
+可用自己的 Google Cloud 專案與 API 金鑰。先在專案啟用 Cloud Translation API 和帳單，再到 Popup 的「翻譯」選取「Google Cloud 翻譯（API 金鑰）」並填入金鑰。一般 NMT 文字翻譯每月前 50 萬字元最多抵 US$10，Basic 和 Advanced 共用抵用額度，超額會計費。用量可在自己的 Google Cloud 專案查看。 [官方定價](https://cloud.google.com/translate/pricing) · [專案設定](https://docs.cloud.google.com/translate/docs/setup)
+
 外掛會呼叫：
 
 ```txt

@@ -13,7 +13,7 @@
         <h1 data-i18n="appTitle">YouTube 雙語字幕</h1>
         <p data-i18n="appSubtitle">可拖曳字幕 + 批次預載 + 翻譯備援 + 英英/目標語言單字卡</p>
       </div>
-      <label class="switch" data-i18n-title="switchTitle" title="開啟或關閉翻譯字幕">
+      <label class="switch" data-i18n-title="switchTitle" title="開啟或關閉所有網站的翻譯">
         <input id="enabled" type="checkbox" />
         <span></span>
       </label>
@@ -89,8 +89,20 @@
         <input id="learningMode" type="hidden" value="auto-target" />
         <div class="note" data-i18n="targetLanguageNote">建議語言學習時保留「顯示原文」與「顯示翻譯」，可同時看原文與目標語言。</div>
         <div class="platform-toggle-group">
+          <label class="check"><input id="youtubeEnabled" type="checkbox" /> <span data-i18n="youtubeEnabled">YouTube 雙語字幕</span></label>
+        </div>
+        <div class="platform-toggle-group">
           <label class="check"><input id="twitchEnabled" type="checkbox" /> <span data-i18n="twitchLiveEnabled">Twitch Live 雙語字幕</span></label>
           <small data-i18n="twitchLiveEnabledHelp">有原生 Twitch CC 的直播會自動啟用 CC、隱藏原字幕並顯示雙語字幕；也可從 Twitch 播放器 CC 旁的外掛按鈕快速切換。</small>
+        </div>
+        <div class="platform-toggle-group">
+          <label class="check"><input id="niconicoEnabled" type="checkbox" /> <span data-i18n="niconicoEnabled">Niconico 日文彈幕翻譯</span></label>
+          <small data-i18n="niconicoEnabledHelp">使用雲端翻譯時，需要翻譯的日文留言會傳給所選翻譯服務。</small>
+          <fieldset id="niconicoFeeds" class="niconico-feeds" disabled>
+            <legend data-i18n="niconicoFeeds">彈幕來源</legend>
+            <label class="check"><input id="niconicoJapaneseEnabled" type="checkbox" /> <span data-i18n="niconicoJapaneseEnabled">日文區（原文與譯文）</span></label>
+            <label class="check"><input id="niconicoChineseEnabled" type="checkbox" /> <span data-i18n="niconicoChineseEnabled">搬入繁中區原生彈幕</span></label>
+          </fieldset>
         </div>
       </section>
 
@@ -109,7 +121,8 @@
           <select id="translationProvider">
             <optgroup label="免費・不用設定" data-i18n-label="providerGroupFree">
               <option value="auto-free" data-i18n="providerAutoFree">自動選擇（推薦）</option>
-              <option value="google-free" data-i18n="providerGoogleFree">只用 Google 翻譯</option>
+              <option value="google-dict" data-i18n="providerGoogleFree">Google 翻譯（免金鑰）</option>
+              <option value="mymemory">MyMemory</option>
             </optgroup>
             <optgroup label="翻得更好・需要金鑰" data-i18n-label="providerGroupKey">
               <option value="deepl" data-i18n="providerDeepL">DeepL：譯文最自然</option>
@@ -117,6 +130,7 @@
               <option value="microsoft-azure" data-i18n="providerAzure">Microsoft 翻譯</option>
             </optgroup>
             <optgroup label="隱私優先" data-i18n-label="providerGroupPrivate">
+              <option value="qwen" data-i18n="qwenProvider">本機 Qwen 1.5B（實驗）</option>
               <option value="bergamot" data-i18n="providerBergamot">在這台電腦上翻譯（字幕不上傳）</option>
             </optgroup>
             <optgroup label="進階・需要自己的伺服器或雲端帳號" data-i18n-label="providerGroupAdvanced">
@@ -128,10 +142,18 @@
           </select>
           <small id="providerHelp"></small>
         </label>
-        <label class="check"><input id="autoFailover" type="checkbox" /> <span data-i18n="autoFailover">免費來源失敗時自動切換備援</span></label>
+        <label class="check" id="autoFailoverField"><input id="autoFailover" type="checkbox" /> <span data-i18n="autoFailover">免費來源失敗時自動切換備援</span></label>
       </section>
 
 
+
+      <section class="section card" aria-labelledby="freeEndpointTitle">
+        <h2 id="freeEndpointTitle" data-i18n="freeEndpointTitle">免費端點狀態</h2>
+        <p class="reference-note" data-i18n="freeEndpointHelp">以固定範例測試英譯繁中。結果反映這次的網路與用量，字幕不會用於檢測。</p>
+        <p id="freeEndpointStatus" class="reference-note" role="status"></p>
+        <ul id="freeEndpointList" class="free-endpoint-list"></ul>
+        <button type="button" id="refreshFreeEndpoints" class="secondary" data-i18n="freeEndpointRefresh">重新檢查端點</button>
+      </section>
 
       <section class="section card provider-field provider-gemini gemini-settings-card">
         <h2 data-i18n="geminiSection">Gemini API 設定</h2>
@@ -181,24 +203,27 @@
         <label class="field"><span data-i18n="azureKey">金鑰（Key）</span><input id="azureTranslatorKey" type="password" autocomplete="off" spellcheck="false" /></label>
         <label class="field"><span data-i18n="azureRegion">區域（Region）</span><input id="azureTranslatorRegion" type="text" placeholder="eastasia / global" autocomplete="off" spellcheck="false" /><small data-i18n="azureHelp">在 Azure 建立 Translator 資源後，於「金鑰與端點」複製金鑰與區域。F0 免費層每月 200 萬字元。</small></label>
       </section>
+      <section class="section card provider-field provider-qwen">
+        <h2 data-i18n="qwenProvider">本機 Qwen 1.5B（實驗）</h2>
+        <p class="reference-note" data-i18n="qwenHelp">使用支援 WebGPU 與 FP16 的顯示晶片。首次需下載約 0.88 GB，字幕留在裝置。</p>
+        <div class="row buttons">
+          <button id="qwenPrepare" type="button" data-i18n="bergamotPrepare">準備本機模型</button>
+          <button id="qwenClear" type="button" class="secondary" data-i18n="bergamotClear">刪除已下載的模型</button>
+        </div>
+        <div id="qwenStatus" class="gemini-status" role="status" aria-live="polite"></div>
+        <label class="check">
+          <input type="checkbox" id="qwenWaitForSubtitles" />
+          <span data-i18n="qwenWaitForSubtitles">先準備字幕，再開始播放</span>
+        </label>
+        <small data-i18n="qwenWaitHelp">開播最多等 10 秒。等候逾時時，影片照常播放，並先翻影片時間 15 秒後的字幕。</small>
+      </section>
+
       <section class="section card provider-field provider-bergamot">
         <h2 data-i18n="bergamotSection">本機翻譯（Bergamot）</h2>
         <p class="reference-note" data-i18n="bergamotIntro">在瀏覽器內用 Firefox Translations 的模型翻譯，字幕不會送到任何伺服器。每個語言方向第一次使用需下載約 50 MB 模型，翻譯時約占用 300–600 MB 記憶體。</p>
-        <label class="field">
-          <span data-i18n="bergamotSourceLang">要準備的字幕語言</span>
-          <select id="bergamotSourceLang">
-            <option value="en">English</option>
-            <option value="ja">日本語</option>
-            <option value="ko">한국어</option>
-            <option value="es">Español</option>
-            <option value="fr">Français</option>
-            <option value="de">Deutsch</option>
-            <option value="zh-Hans">简体中文</option>
-          </select>
-          <small data-i18n="bergamotSourceHelp">實際翻譯時會使用 YouTube 字幕軌標示的語言；這裡只決定先下載哪個方向的模型。</small>
-        </label>
+        <p class="reference-note" data-i18n="bergamotSourceHelp">依目前的字幕語言與翻譯目標語言，自動下載及載入所需模型。</p>
         <div class="button-row">
-          <button id="bergamotPrepare" type="button" data-i18n="bergamotPrepare">準備本機模型</button>
+          <button id="bergamotPrepare" type="button" data-i18n="bergamotAllowDownload">允許下載模型</button>
           <button id="bergamotClear" type="button" class="secondary" data-i18n="bergamotClear">刪除已下載的模型</button>
         </div>
         <div id="bergamotStatus" class="gemini-status" role="status" aria-live="polite"></div>
@@ -207,7 +232,7 @@
 
       <section class="section card provider-field provider-cloud-v2">
         <h2 data-i18n="cloudSection">Google Cloud</h2>
-        <label class="field"><span data-i18n="cloudApiKey">Google Cloud API Key</span><input id="googleCloudApiKey" type="password" placeholder="Google Cloud API Key" data-i18n-placeholder="cloudApiKeyPlaceholder" autocomplete="off" /><small data-i18n="cloudApiKeyHelp">只在官方 Cloud Basic v2 模式使用。免費 Google 模式不需要填。</small></label>
+        <label class="field"><span data-i18n="cloudApiKey">Google Cloud API Key</span><input id="googleCloudApiKey" type="password" placeholder="Google Cloud API Key" data-i18n-placeholder="cloudApiKeyPlaceholder" autocomplete="off" /><small data-i18n="cloudApiKeyHelp">使用自己的 Google Cloud API 金鑰，翻譯量會計入該專案。</small></label>
       </section>
       <section class="section card provider-field provider-cloud-v3-proxy">
         <h2 data-i18n="cloudV3Section">Cloud v3 Proxy</h2>

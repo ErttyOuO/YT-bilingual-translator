@@ -32,6 +32,7 @@
     postedUrls.add(url);
     if (postedUrls.size > 30) postedUrls.delete(postedUrls.values().next().value);
     window.postMessage({ type: `${BRIDGE_PREFIX}TIMEDTEXT_URL`, url }, '*');
+    setTimeout(sendPlayerData, 0);
   };
 
   const isShortsPage = () => /^\/shorts(?:\/|$)/.test(location.pathname) || !!document.querySelector('ytd-shorts, ytd-reel-video-renderer');
@@ -131,9 +132,8 @@
     const shortsMatch = location.pathname.match(/^\/shorts\/([^/?#]+)/);
     const videoId = playerResponse?.videoDetails?.videoId || (shortsMatch?.[1] ? decodeURIComponent(shortsMatch[1]) : '') || new URLSearchParams(location.search).get('v') || '';
     const key = JSON.stringify({
-      requestId,
       videoId,
-      selected: selectedTrack?.baseUrl || selectedTrack?.languageCode || '',
+      selectedTrack,
       captions: Boolean(playerResponse?.captions)
     });
     if (!requestId && key === lastSentKey) return;
@@ -182,6 +182,10 @@
     if (!message || message.type !== 'YTBBI_CONTENT_GET_PLAYER_DATA') return;
     sendPlayerData(message.requestId || '');
   });
+
+  window.addEventListener('click', (event) => {
+    if (event.target?.closest?.('.ytp-settings-menu, .ytp-subtitles-button')) setTimeout(sendPlayerData, 0);
+  }, true);
 
   installNetworkObserver();
   sendPlayerData();

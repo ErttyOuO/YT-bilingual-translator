@@ -32,7 +32,7 @@ Transcript-first 字幕資料
 - `page-bridge.js`：注入 YouTube 主世界取得 player 資料
 - `popup/`：設定介面
 
-Chrome / Edge 的 MV3 manifest 只放在 `chrome-mv3-template/` 作為參考，不是主要保證版本。
+Chrome／Edge 的 MV3 manifest 保留為歷史開發參考。 [Chrome MV3 歸檔](../archive/chrome-mv3-template/README.md)
 
 ## 3. 資料流總覽
 
@@ -105,28 +105,16 @@ maybe their whole life.
 
 ## 6. 翻譯預取與快取
 
-字幕顯示時不應等到畫面出現才開始翻譯。因此目前設計：
+YouTube 有完整字幕時間軸時，先準備尚未開始的第 5～7 句，再回補還有至少 1.5 秒實際播放時間的字幕。後續預取視窗以 1× 約 90 秒影片時間為基準，依播放速度延伸至約 150 秒。譯文會寫入頁面與背景快取，播放時直接讀取可用結果。
 
-- 播放時從目前時間向後抓約 30 秒字幕。
-- 最多抓一段固定數量 cue。
-- 批次送到 background 翻譯。
-- 翻譯完成後寫入 background cache 與 content display cache。
-- 顯示時先查快取，命中就直接顯示。
-- 未命中才顯示延遲的 `Translating...` 狀態。
-
-這樣可以降低字幕閃爍與等待。
+使用者關閉 YouTube CC 時，頁面停止讀取時間軸並通知背景取消該分頁的字幕工作。已經送出的工作可以結束，取消後會跳過重試和備援。重新開啟 CC 時，依當下位置重新排程。
 
 ## 7. Provider failover
 
-`background.js` 中的 provider 順序目前是：
+`background.js` 的自動免費模式使用以下順序。Popup 可另外檢查預設 Lingva 站點並顯示託管 LibreTranslate 的金鑰需求。
 
 ```text
-Google Translate Web endpoint
-→ Microsoft Edge Translate
-→ Google Free
-→ Google Dictionary endpoint
-→ Lingva
-→ LibreTranslate
+Google Dictionary
 → MyMemory
 ```
 
@@ -187,7 +175,7 @@ Google Translate Web endpoint
 | 單字卡欄位 | `content.js` popover render, `background.js` lookup |
 | 設定項目 | `popup/popup.html`, `popup/popup.js`, `DEFAULT_SETTINGS` |
 | UI 語言 | `i18n.js` |
-| Chrome MV3 支援 | `chrome-mv3-template/`, background service worker 化 |
+| Chrome MV3 歷史範本 | `archive/chrome-mv3-template/` |
 
 ## 12. 目前限制
 
@@ -345,7 +333,9 @@ translateText（當前字幕，priority 1）   prefetch（priority 0）
 - `normalizeTranscriptCueWindows`：與下一句間隔 ≤ 1.5 秒時延長到下一句開始；否則只多顯示 0.7 秒。
 
 
-## v0.61 翻譯來源與本機翻譯
+## v0.61 翻譯來源與本機翻譯（歷史紀錄）
+
+以下保留 v0.61 的行為。現行版本的端點與模型使用方式請參閱 [免費翻譯指南](FREE_TRANSLATION_GUIDE.zh-TW.md) 和 [本機 Bergamot 說明](../README.md#本機翻譯bergamot)。
 
 ### 翻譯來源順序
 

@@ -1,11 +1,43 @@
+# Operating system files
 .DS_Store
 Thumbs.db
+
+# Build outputs and local tooling
 *.xpi
 *.zip
 *.crx
-*.pem
 node_modules/
 dist/
 build/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local credentials and private keys
 .env
 .env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+client_secret*.json
+token.json
+tokens.json
+secrets.json
+.secrets/
+secrets/
+
+# Browser profiles and downloaded model data
+profile/
+profiles/
+.firefox-profile/
+.browser-profile/
+.model-cache/
+/models/
+*.onnx
+*.safetensors
+*.gguf
+*.ggml
+params_shard_*.bin
+pytorch_model*.bin

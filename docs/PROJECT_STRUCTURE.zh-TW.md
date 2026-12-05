@@ -18,6 +18,8 @@
 | `CONTRIBUTING.md` | 貢獻指南 |
 | `LICENSE` | MIT 授權 |
 
+根目錄的 [`archive/chrome-mv3-template/`](../archive/chrome-mv3-template/README.md) 保留舊版 Chrome MV3 開發參考。
+
 ## `popup/`
 
 | 檔案 | 用途 |
@@ -37,7 +39,7 @@
 | `TRANSLATION_PROVIDERS.md` | 翻譯來源與備援策略 |
 | `TEST_CHECKLIST.md` | 手動測試清單 |
 | `CLOUD_TRANSLATION_SETUP.md` | Google Cloud Translation 設定參考 |
-| `TECH_NOTES.md` | 技術筆記 |
+| [`archive/`](archive/) | 舊版 AMO 上架說明和 v0.11 技術筆記 |
 
 ## 常見開發任務
 

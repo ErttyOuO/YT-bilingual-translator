@@ -1,5 +1,7 @@
 # v0.11 技術筆記
 
+此頁保留 v0.11 的技術作法。現行排程和快取請參閱 [系統架構](../ARCHITECTURE.zh-TW.md)。
+
 ## Transcript Engine
 
 v0.11 會先嘗試透過 `page-bridge.js` 從 YouTube 主世界取得 player response 與目前選擇的 caption track。這是因為 WebExtension content script 常常處在 isolated world，直接讀 `ytInitialPlayerResponse` 不一定穩定。

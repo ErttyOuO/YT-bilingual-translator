@@ -4,10 +4,10 @@
 Usage:  python tools/build-xpi.py
 Output: dist/yt-bilingual-translator-<version>.xpi
 
-Only runtime files are packaged. Sources are shipped as-is (no minifier or
-bundler), so AMO does not need a separate source-code upload. Paths inside the
-archive always use forward slashes; Windows' Compress-Archive in PowerShell 5.1
-writes backslashes, which AMO rejects.
+Only runtime files and their notices are packaged. Project code is shipped as-is.
+Vendor provenance is documented beside the libraries. Paths inside the archive
+always use forward slashes; Windows' Compress-Archive in PowerShell 5.1 writes
+backslashes, which AMO rejects.
 """
 import json
 import pathlib
@@ -20,6 +20,12 @@ RUNTIME_FILES = [
     'manifest.json',
     'lang-codes.js',
     'bergamot-engine.js',
+    'qwen-engine.js',
+    'qwen-worker.mjs',
+    'vendor/qwen/web-llm.js',
+    'vendor/qwen/qwen-webgpu.wasm',
+    'vendor/qwen/LICENSE-WebLLM.txt',
+    'vendor/qwen/README.md',
     'background.js',
     # Third-party, unmodified (see vendor/bergamot/README.md).
     'vendor/bergamot/translator-worker.js',
@@ -30,6 +36,9 @@ RUNTIME_FILES = [
     'content.js',
     'content.css',
     'page-bridge.js',
+    'niconico-content.js',
+    'niconico-content.css',
+    'niconico-page-bridge.js',
     'i18n.js',
     'twitch-content.js',
     'twitch-content.css',

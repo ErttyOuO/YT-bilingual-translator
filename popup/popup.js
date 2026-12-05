@@ -6,6 +6,10 @@
   const DEFAULT_SETTINGS = {
     enabled: true,
     twitchEnabled: true,
+    youtubeEnabled: true,
+    niconicoEnabled: false,
+    niconicoJapaneseEnabled: true,
+    niconicoChineseEnabled: true,
     uiLanguage: 'zh-TW',
     targetLang: 'zh-TW',
     showOriginal: true,
@@ -19,6 +23,7 @@
     sourceLang: 'auto',
     debug: false,
     translationProvider: 'auto-free',
+    qwenWaitForSubtitles: false,
     googleCloudApiKey: '',
     deeplApiKey: '',
     azureTranslatorKey: '',
@@ -106,13 +111,16 @@
     fillTargetLanguageSelects();
     updateProviderUi();
     updateRangeLabels();
+    renderFreeEndpoints();
   };
 
+  const PLATFORM_SETTINGS = ['youtubeEnabled', 'twitchEnabled', 'niconicoEnabled', 'niconicoJapaneseEnabled', 'niconicoChineseEnabled'];
   const fields = [
     'enabled',
-    'twitchEnabled',
+    ...PLATFORM_SETTINGS,
     'uiLanguage',
     'translationProvider',
+    'qwenWaitForSubtitles',
     'autoFailover',
     'batchTranslationEnabled',
     'batchSize',
@@ -188,13 +196,24 @@
     if (/NO_DEEPL_API_KEY/.test(message)) return t('errNoDeeplKey');
     if (/DEEPL_QUOTA_EXCEEDED/.test(message)) return t('errDeeplQuota');
     if (/NO_AZURE_TRANSLATOR_KEY/.test(message)) return t('errNoAzureKey');
+    const qwenCode = String(message).match(/QWEN_[A-Z_]+/);
+    if (qwenCode) {
+      const key = {
+        QWEN_WEBGPU_UNAVAILABLE: 'qwenUnavailable',
+        QWEN_PREPARE_REQUIRED: 'qwenIdle',
+        QWEN_PERMISSION_REQUIRED: 'providerPermissionDenied',
+        QWEN_LOADING: 'qwenLoading',
+        QWEN_BUSY: 'qwenLoading'
+      }[qwenCode[0]];
+      return key ? t(key) : t('qwenFailed') + ' (' + qwenCode[0] + ')';
+    }
     const bergamotCode = String(message).match(/BERGAMOT_[A-Z_]+/);
     if (bergamotCode) return t(`err_${bergamotCode[0]}`);
     if (/API key not valid|API_KEY_INVALID|invalid api key/i.test(message)) return t($('translationProvider')?.value === 'gemini' ? 'errInvalidGeminiKey' : 'errInvalidKey');
     if (/billing|Billing/i.test(message)) return t('errBilling');
     if (/disabled|has not been used/i.test(message)) return t('errApiDisabled');
     if (/All translation providers failed/i.test(message)) return t('errAllProviders');
-    if (/Google Free Translate failed/i.test(message)) return t('errGoogleFree');
+    if (/Google Dictionary endpoint failed/i.test(message)) return t('errGoogleFree');
     return message.length > 100 ? `${message.slice(0, 100)}…` : message;
   };
 
@@ -213,7 +232,8 @@
       'deepl': 'providerHelpDeepL',
       'microsoft-azure': 'providerHelpAzure',
       'bergamot': 'providerHelpBergamot',
-      'google-free': 'providerHelpGoogleFree',
+      'google-dict': 'providerHelpGoogleFree',
+      'mymemory': 'providerHelpMyMemory',
       'gemini': 'providerHelpGemini',
       'cloud-v2': 'providerHelpCloudV2',
       'cloud-v3-proxy': 'providerHelpCloudV3',
@@ -223,6 +243,57 @@
     const text = providerHelpKey ? t(providerHelpKey) : '';
     if (help) help.textContent = text;
     if (provider === 'bergamot') startBergamotStatusPolling();
+    if (provider === 'qwen') startQwenStatusPolling();
+  };
+
+  let freeEndpointSnapshot = null;
+  let freeEndpointState = 'freeEndpointUnchecked';
+
+  const renderFreeEndpoints = () => {
+    const labels = {
+      'google-dict': 'Google Dictionary',
+      mymemory: 'MyMemory',
+      lingva: 'Lingva (lingva.ml)',
+      libretranslate: 'LibreTranslate (libretranslate.com)'
+    };
+    const statuses = {
+      available: 'freeEndpointAvailable', limited: 'freeEndpointLimited',
+      unavailable: 'freeEndpointUnavailable', 'key-required': 'freeEndpointKeyRequired'
+    };
+    const summary = freeEndpointState || (freeEndpointSnapshot ? 'freeEndpointCheckedAt' : 'freeEndpointUnchecked');
+    $('freeEndpointStatus').textContent = t(summary, {
+      time: freeEndpointSnapshot ? new Date(freeEndpointSnapshot.checkedAt).toLocaleString(currentLang()) : ''
+    });
+    const rows = (freeEndpointSnapshot?.endpoints || []).map(({ provider, status, httpStatus }) => {
+      const row = document.createElement('li');
+      const name = document.createElement('span');
+      const result = document.createElement('strong');
+      name.textContent = labels[provider] || provider;
+      result.textContent = t(statuses[status] || 'freeEndpointUnavailable') + (httpStatus >= 400 ? ' · HTTP ' + httpStatus : '');
+      row.append(name, result);
+      return row;
+    });
+    $('freeEndpointList').replaceChildren(...rows);
+  };
+
+  const refreshFreeEndpoints = async (refresh = false) => {
+    const button = $('refreshFreeEndpoints');
+    if (button.disabled) return;
+    const check = refresh || ['auto-free', 'google-dict', 'mymemory'].includes($('translationProvider').value);
+    button.disabled = true;
+    freeEndpointState = check ? 'freeEndpointChecking' : '';
+    renderFreeEndpoints();
+    try {
+      const response = await sendMessage({ type: 'YTBBI_FREE_ENDPOINT_STATUS', check, refresh });
+      if (!response?.ok) throw new Error('Free endpoint check failed');
+      freeEndpointSnapshot = response.result;
+      freeEndpointState = '';
+    } catch (_error) {
+      freeEndpointState = 'freeEndpointCheckFailed';
+    } finally {
+      button.disabled = false;
+      renderFreeEndpoints();
+    }
   };
 
   // Hosts each provider needs. They are optional permissions, requested only
@@ -230,6 +301,7 @@
   const PROVIDER_ORIGINS = {
     'deepl': ['https://api-free.deepl.com/*', 'https://api.deepl.com/*'],
     'microsoft-azure': ['https://api.cognitive.microsofttranslator.com/*'],
+    'qwen': ['https://huggingface.co/*', 'https://*.cdn.hf.co/*'],
     'bergamot': ['https://firefox.settings.services.mozilla.com/*', 'https://firefox-settings-attachments.cdn.mozilla.net/*']
   };
 
@@ -239,6 +311,51 @@
     const origins = PROVIDER_ORIGINS[provider];
     if (!origins || !EXT.permissions?.request) return Promise.resolve(true);
     return Promise.resolve(EXT.permissions.request({ origins })).catch(() => false);
+  };
+
+  let qwenPollTimer = 0;
+
+  const renderQwenStatus = (state) => {
+    const busy = ['checking', 'downloading', 'loading'].includes(state.phase);
+    $('qwenPrepare').disabled = busy;
+    $('qwenClear').disabled = busy;
+    const percent = state.total ? Math.floor(100 * state.received / state.total) + '%' : '';
+    const key = {
+      checking: 'qwenLoading', downloading: 'qwenDownloading', loading: 'qwenLoading', ready: 'qwenReady'
+    }[state.phase] || (state.cached ? 'qwenCached' : 'qwenIdle');
+    $('qwenStatus').textContent = state.error ? explainError(state.error) : t(key, { percent });
+  };
+
+  const pollQwenStatus = async () => {
+    try {
+      const response = await sendMessage({ type: 'YTBBI_QWEN_STATUS' });
+      if (response?.ok) renderQwenStatus(response.status);
+    } catch (_) { /* The popup may have been closed. */ }
+  };
+
+  const startQwenStatusPolling = () => {
+    if (qwenPollTimer) return;
+    pollQwenStatus();
+    qwenPollTimer = setInterval(() => {
+      if ($('translationProvider').value === 'qwen') pollQwenStatus();
+      else {
+        clearInterval(qwenPollTimer);
+        qwenPollTimer = 0;
+      }
+    }, 1000);
+  };
+
+  const runQwenAction = async (type) => {
+    try {
+      if (type === 'YTBBI_QWEN_PREPARE' && !await requestProviderPermission('qwen')) {
+        throw new Error('QWEN_PERMISSION_REQUIRED');
+      }
+      const response = await sendMessage({ type });
+      if (!response?.ok) throw new Error(response?.error || 'QWEN_WORKER_FAILED');
+      renderQwenStatus(response.status);
+    } catch (error) {
+      setStatus(explainError(error.message), 8000);
+    }
   };
 
   const BERGAMOT_STATE_KEYS = {
@@ -253,6 +370,9 @@
   const renderBergamotStatus = (info) => {
     const node = $('bergamotStatus');
     if (!node || !info) return;
+    $('bergamotPrepare').hidden = !!info.permission;
+    $('bergamotPrepare').disabled = !!info.busy;
+    $('bergamotClear').disabled = !!info.busy;
     const lines = [];
     const percent = info.total ? Math.floor((info.received / info.total) * 100) : 0;
     lines.push(t(BERGAMOT_STATE_KEYS[info.state] || 'bergamotStateIdle', {
@@ -289,32 +409,27 @@
     }, 1000);
   };
 
-  const prepareBergamot = () => {
-    const permission = requestProviderPermission('bergamot');
-    (async () => {
-      if (!(await permission)) {
-        setStatus(t('bergamotNeedsPermission'), 6000);
-        return;
-      }
-      await save(true);
-      startBergamotStatusPolling();
-      try {
-        const response = await sendMessage({
-          type: 'YTBBI_BERGAMOT_PREPARE',
-          sourceLang: $('bergamotSourceLang')?.value || 'en',
-          targetLang: $('targetLang')?.value || DEFAULT_SETTINGS.targetLang
-        });
-        if (!response?.ok) throw new Error(response?.error || t('unknownError'));
-        renderBergamotStatus(response.status);
-      } catch (error) {
-        setStatus(explainError(error.message), 8000);
-        refreshBergamotStatus();
-      }
-    })();
+  const hasBergamotPermission = () => callMaybePromise(EXT.permissions.contains, EXT.permissions, {
+    origins: PROVIDER_ORIGINS.bergamot
+  }).catch(() => false);
+
+  const selectBergamot = async () => {
+    // An already granted permission still allows switching when Firefox rejects a non-click request.
+    const granted = await requestProviderPermission('bergamot')
+      || (EXT.permissions?.contains && await hasBergamotPermission());
+    if ($('translationProvider').value !== 'bergamot') return;
+    if (granted) await save(true);
+    else setStatus(t('bergamotNeedsPermission'), 6000);
+    refreshBergamotStatus();
   };
 
   const clearBergamotModels = async () => {
-    await sendMessage({ type: 'YTBBI_BERGAMOT_CLEAR' }).catch(() => undefined);
+    try {
+      const response = await sendMessage({ type: 'YTBBI_BERGAMOT_CLEAR' });
+      if (!response?.ok) throw new Error(response?.error || t('unknownError'));
+    } catch (error) {
+      setStatus(explainError(error.message), 8000);
+    }
     refreshBergamotStatus();
   };
 
@@ -491,9 +606,9 @@
 
   const readForm = () => ({
     enabled: $('enabled').checked,
-    twitchEnabled: $('twitchEnabled') ? $('twitchEnabled').checked : true,
     uiLanguage: $('uiLanguage') ? $('uiLanguage').value : 'zh-TW',
     translationProvider: $('translationProvider').value,
+    qwenWaitForSubtitles: $('qwenWaitForSubtitles').checked,
     autoFailover: $('autoFailover').checked,
     batchTranslationEnabled: $('batchTranslationEnabled').checked,
     batchSize: Number($('batchSize').value),
@@ -533,14 +648,20 @@
     debug: $('debug').checked
   });
 
+  const writePlatformSetting = (field, value) => {
+    $(field).checked = value ?? DEFAULT_SETTINGS[field];
+    if (field === 'niconicoEnabled') $('niconicoFeeds').disabled = !$(field).checked;
+  };
+
   const writeForm = (settings) => {
     $('enabled').checked = !!settings.enabled;
-    if ($('twitchEnabled')) $('twitchEnabled').checked = settings.twitchEnabled !== false;
+    PLATFORM_SETTINGS.forEach((field) => writePlatformSetting(field, settings[field]));
     if ($('uiLanguage')) $('uiLanguage').value = settings.uiLanguage || 'zh-TW';
     // Providers removed in later versions fall back to the key-free mode.
-    const provider = settings.translationProvider || 'auto-free';
+    const provider = settings.translationProvider === 'google-free' ? 'google-dict' : settings.translationProvider || 'auto-free';
     $('translationProvider').value = $('translationProvider').querySelector(`option[value="${provider}"]`) ? provider : 'auto-free';
     $('autoFailover').checked = settings.autoFailover !== false;
+    $('qwenWaitForSubtitles').checked = settings.qwenWaitForSubtitles === true;
     $('batchTranslationEnabled').checked = settings.batchTranslationEnabled !== false;
     $('batchSize').value = settings.batchSize || 8;
     $('googleCloudApiKey').value = settings.googleCloudApiKey || '';
@@ -595,6 +716,12 @@
 
   const save = async (silent = false) => {
     const settings = readForm();
+    if (settings.translationProvider === 'bergamot' && EXT.permissions?.contains) {
+      const granted = await hasBergamotPermission();
+      // A browser permission prompt can still be pending, so leave the saved provider in place.
+      if ($('translationProvider').value !== settings.translationProvider) return;
+      if (!granted) delete settings.translationProvider;
+    }
     settings.hideNativeCaptions = !!settings.enabled;
     $('hideNativeCaptions').checked = !!settings.enabled;
     if (!settings.showOriginal && !settings.showTranslation) {
@@ -720,6 +847,7 @@
     // Restart the entrance animation even when Firefox keeps the popup DOM alive.
     void nextPanel.offsetWidth;
     nextPanel.classList.add('active');
+    if (panelId === 'panel-translation') refreshFreeEndpoints();
   };
 
   const setOnboardingStep = (step) => {
@@ -801,6 +929,9 @@
   };
 
   const init = async () => {
+    if (EXT.runtime.getManifest().manifest_version !== 2) {
+      $('translationProvider').querySelector('option[value="qwen"]')?.remove();
+    }
     const stored = await storageGet(DEFAULT_SETTINGS);
     const settings = { ...DEFAULT_SETTINGS, ...stored };
     fillTargetLanguageSelects();
@@ -825,10 +956,27 @@
     fields.forEach((field) => {
       const el = $(field);
       if (!el) return;
-      el.addEventListener('change', () => {
+      el.addEventListener('change', async () => {
+        if (PLATFORM_SETTINGS.includes(field)) {
+          try {
+            await storageSet({ [field]: el.checked });
+            setStatus(t('statusSaved'));
+          } catch (_error) {
+            el.checked = !el.checked;
+            setStatus(t('unknownError'));
+          }
+          return;
+        }
         updateRangeLabels();
         if (field === 'uiLanguage') { applyI18n(); renderVocabulary(); }
-        if (field === 'translationProvider') updateProviderUi();
+        if (field === 'translationProvider') {
+          updateProviderUi();
+          refreshFreeEndpoints();
+          if (el.value === 'bergamot') {
+            await selectBergamot();
+            return;
+          }
+        }
         if (field === 'geminiPrimaryModel' || field === 'geminiFallbackModel') updateGeminiModelInfo();
         save();
       });
@@ -837,17 +985,29 @@
       }
     });
 
+    EXT.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      for (const field of PLATFORM_SETTINGS) {
+        if (changes[field]) writePlatformSetting(field, changes[field].newValue);
+      }
+    });
+
     $('save').addEventListener('click', () => {
       // Ask for the provider's host permission inside the click (user gesture).
-      const permission = requestProviderPermission($('translationProvider').value);
+      const provider = $('translationProvider').value;
+      if (provider === 'bergamot') { void selectBergamot(); return; }
+      const permission = provider === 'qwen' ? Promise.resolve(true) : requestProviderPermission(provider);
       permission.then((granted) => save().then(() => {
         if (!granted) setStatus(t('providerPermissionDenied'), 6000);
       }));
     });
-    $('bergamotPrepare')?.addEventListener('click', prepareBergamot);
+    $('qwenPrepare')?.addEventListener('click', () => runQwenAction('YTBBI_QWEN_PREPARE'));
+    $('qwenClear')?.addEventListener('click', () => runQwenAction('YTBBI_QWEN_CLEAR'));
+    $('bergamotPrepare')?.addEventListener('click', selectBergamot);
     $('bergamotClear')?.addEventListener('click', clearBergamotModels);
     $('reset').addEventListener('click', reset);
     $('testTranslation').addEventListener('click', testTranslation);
+    $('refreshFreeEndpoints').addEventListener('click', () => refreshFreeEndpoints(true));
     $('clearTranslationCache')?.addEventListener('click', clearTranslationCache);
     $('loadGeminiModels')?.addEventListener('click', loadGeminiModels);
     $('saveGeminiSettings')?.addEventListener('click', saveGeminiSettings);

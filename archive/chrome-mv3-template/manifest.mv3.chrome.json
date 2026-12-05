@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "YT Bilingual Translator",
   "version": "0.61.0",
-  "description": "Bilingual subtitles for YouTube and Twitch Live with sentence-level translation, provider failover and vocabulary cards.",
+  "description": "Bilingual subtitles for YouTube, plus Niconico comment translation.",
   "icons": {
     "48": "icons/brand-cc-48.png",
     "96": "icons/brand-cc-96.png",
@@ -14,7 +14,8 @@
   ],
   "host_permissions": [
     "*://*.youtube.com/*",
-    "https://translate.googleapis.com/*",
+    "https://www.nicovideo.jp/*",
+    "https://*.nvcomment.nicovideo.jp/*",
     "https://clients5.google.com/*",
     "https://translation.googleapis.com/*",
     "https://generativelanguage.googleapis.com/*",
@@ -35,6 +36,18 @@
     "service_worker": "background-sw.js"
   },
   "content_scripts": [
+    {
+      "matches": ["https://www.nicovideo.jp/*"],
+      "js": ["niconico-page-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.nicovideo.jp/*"],
+      "js": ["niconico-content.js"],
+      "css": ["niconico-content.css"],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "*://*.youtube.com/*"

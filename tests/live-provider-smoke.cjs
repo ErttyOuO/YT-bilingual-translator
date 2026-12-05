@@ -28,29 +28,31 @@ const SIMP = /[这们吗来说会个时间对么里]/;
 const script = (text) => (TRAD.test(text) && !SIMP.test(text) ? 'Traditional' : SIMP.test(text) && !TRAD.test(text) ? 'Simplified' : 'unclear');
 
 (async () => {
-  const text = 'Are you coming to the meeting this time? We will talk about it there.';
+  const samples = {
+    en: 'Are you coming to the meeting this time? We will talk about it there.',
+    ja: '次の会議には来ますか。そこで詳しく話しましょう。'
+  };
   const settings = { libreTranslateUrl: 'https://libretranslate.com', lingvaInstanceUrl: 'https://lingva.ml' };
-  for (const provider of ['google-free', 'google-dict', 'lingva', 'mymemory']) {
-    for (const targetLang of ['zh-TW', 'zh-CN']) {
-      try {
-        const out = await context.smoke.callProvider(provider, { text, sourceLang: 'auto', targetLang, settings, priority: 1 });
-        const got = script(out);
-        const want = targetLang === 'zh-TW' ? 'Traditional' : 'Simplified';
-        console.log(`${got === want ? 'OK  ' : 'WARN'} ${provider.padEnd(15)} ${targetLang}  ${got.padEnd(11)} ${out}`);
-      } catch (error) {
-        console.log(`SKIP ${provider.padEnd(15)} ${targetLang}  ${String(error.message || error).slice(0, 100)}`);
+  for (const provider of ['google-dict', 'mymemory', 'lingva', 'libretranslate']) {
+    for (const [sourceLang, text] of Object.entries(samples)) {
+      for (const targetLang of ['zh-TW', 'zh-CN']) {
+        try {
+          const out = await context.smoke.callProvider(provider, { text, sourceLang, targetLang, settings, priority: 1 });
+          const got = script(out);
+          const want = targetLang === 'zh-TW' ? 'Traditional' : 'Simplified';
+          console.log([got === want ? 'OK' : 'WARN', provider, sourceLang, targetLang, got, out].join(' | '));
+        } catch (error) {
+          console.log(['SKIP', provider, sourceLang, targetLang, String(error.message || error).slice(0, 100)].join(' | '));
+        }
       }
     }
   }
-  // Prefetch batches on endpoints without a batch API rely on framed markers.
   const lines = ['I think that we should go home now.', 'The meeting starts at nine.', 'Did you bring the documents?',
     'Mr. Smith will join us later.', 'This is the last item.', 'Thanks for watching!'];
-  for (const provider of ['google-free', 'google-dict']) {
-    try {
-      const out = await context.smoke.callProviderBatch(provider, { texts: lines, sourceLang: 'auto', targetLang: 'zh-TW', settings, priority: 0 });
-      console.log(`OK   ${provider.padEnd(15)} batch of ${lines.length} kept markers: ${Array.from(out).join(' | ')}`);
-    } catch (error) {
-      console.log(`WARN ${provider.padEnd(15)} batch: ${String(error.message || error).slice(0, 120)}`);
-    }
+  try {
+    const out = await context.smoke.callProviderBatch('google-dict', { texts: lines, sourceLang: 'en', targetLang: 'zh-TW', settings, priority: 0 });
+    console.log('OK | google-dict | six-sentence batch | ' + Array.from(out).join(' | '));
+  } catch (error) {
+    console.log('WARN | google-dict | batch | ' + String(error.message || error).slice(0, 120));
   }
 })();

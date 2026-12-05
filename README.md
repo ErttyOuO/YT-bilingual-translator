@@ -6,7 +6,7 @@
 
 **Firefox-first 的開源雙語字幕學習擴充功能**
 
-在 YouTube 上將原文字幕與翻譯字幕同步顯示，支援智慧斷句、提前預取、Gemini API、多種翻譯來源、單字查詢、字幕拖曳，以及 Twitch Live 原生 CC 雙語字幕。
+在 YouTube 上將原文字幕與翻譯字幕同步顯示，支援智慧斷句、提前預取、Gemini API、多種翻譯來源、單字查詢、字幕拖曳，以及 Twitch Live 原生 CC 雙語字幕和 Niconico 日文彈幕翻譯。
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
 ![Firefox](https://img.shields.io/badge/Firefox-First-orange?logo=firefoxbrowser)
@@ -15,7 +15,20 @@
 
 **[前往 Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)**
 
+[English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
+
 </div>
+
+## v0.62.13 原始碼更新
+
+- **英文字幕夾帶的日文和西班牙文可補翻成繁中**。保留已辨識的品牌、網址，以及 GFW、API 等大寫縮寫。
+- **簡體中文字幕裡的英文可一起翻成繁中**。保留 Chrome、Firefox、Brave 等已辨識的品牌名稱，翻譯一般英文詞語與片語。
+- **YouTube CC 關閉時停止翻譯**。取消目前分頁排隊中的字幕翻譯。已送出的批次失敗時，停止重試、備援模型與逐句補送。重新開啟 CC 會自動恢復。
+- **所有 YouTube 翻譯來源共用預譯排程**。有完整字幕時間軸時，先翻還沒開始的第 5～7 句，再回補來得及顯示的字幕。
+- **自動免費翻譯免金鑰**。依序使用 Google Dictionary 和 MyMemory，設定頁可查看端點最後一次檢查的結果。
+- **本機翻譯與三站支援**。桌面 Firefox 可選 Bergamot 或實驗性的 Qwen 1.5B。YouTube、Twitch Live、Niconico 各有自己的開關。
+
+[v0.62.11 更新摘要](docs/releases/v0.62.11.md) · [完整變更紀錄](CHANGELOG.md) · [免費翻譯與跨專案取用指南](docs/FREE_TRANSLATION_GUIDE.zh-TW.md) · [測試紀錄](docs/TEST_CHECKLIST.md#v06211-關閉-youtube-cc-時停止翻譯2026-12-05)
 
 ---
 
@@ -34,6 +47,7 @@
 - 長影片與高速播放
 - YouTube Shorts
 - 有原生 CC 的 Twitch Live
+- 有原生彈幕的 Niconico 影片
 
 ---
 
@@ -51,6 +65,12 @@
 - 字幕完全離開 viewport 時自動隱藏，捲回來後恢復
 - 雙擊字幕控制點可重設位置
 - Shorts 預設將字幕放在較上方，降低遮擋
+
+### YouTube 的兩個字幕開關
+
+日常收起字幕時，按 YouTube 的 **CC** 即可。雙語字幕設定會保留，重新開啟 CC 時會依當前位置恢復字幕。若只關閉旁邊的外掛雙語字幕按鈕，已開啟的 YouTube 原始字幕會重新顯示。
+
+若已取消勾選「只在 YouTube CC 字幕啟用時顯示外掛字幕」，影片一開始沒有開 CC 時，外掛仍可使用讀得到的字幕時間軸。對同一部影片主動將 CC 由開切到關，外掛會暫停到重新開啟 CC。
 
 ### Timed Sentence Sync
 
@@ -79,7 +99,7 @@ that game for so long.
 
 ### 自適應字幕預取
 
-為避免高速播放時翻譯來不及，YouTube 字幕會提前預取：
+有完整字幕時間軸時，YouTube 的各種翻譯來源共用同一套排程。播放中切換來源或跳到另一個位置時，先翻還沒開始的第 5～7 句。第一批備妥後，只回補離開始至少有 1.5 秒實際播放時間的字幕，並繼續向後預取。
 
 | 播放速度 | 預取範圍 |
 | --- | ---: |
@@ -89,14 +109,7 @@ that game for so long.
 | 2.0× | 約 150 秒 |
 | 2.0× 以上 | 最多約 150 秒 |
 
-預取視窗會依播放速度調整，並使用翻譯快取避免重複請求。
-
-目前預取 cue 範圍約為：
-
-```text
-最少：16 cues
-最多：100 cues
-```
+預取視窗會依播放速度調整，並使用翻譯快取避免重複請求。只讀得到畫面字幕時，會在字幕出現後逐句翻譯。
 
 ---
 
@@ -111,7 +124,7 @@ YouTube timed-text 用來取得原文字幕與時間軸，譯文則由 Popup 所
 v0.60.0 重寫了翻譯核心：
 
 - **繁簡中文不再混用**：所有翻譯來源共用一張語言代碼表（`lang-codes.js`），`zh-TW` 一律對應各家的繁體代碼（Microsoft `zh-Hant`、Lingva `zh_HANT`、LibreTranslate `zh-Hant`／`zt`），`zh-CN` 一律對應簡體代碼。
-- **當前字幕真正優先**：每個翻譯來源有獨立的優先佇列，畫面上的字幕會插隊到等待中的預取請求前面；當前字幕失敗時直接換下一個來源，不在同一來源重試。
+- **畫面字幕優先**：逐句翻譯時，當前字幕可優先排入翻譯來源的佇列。使用時間軸同步播放時，則優先準備後面的字幕。
 - **整句翻譯**：手動字幕也會合併成完整句子再翻譯；`Mr.`、`U.S.`、`etc.` 不再被當成句尾；日文／中文自動字幕不再被插入空格。
 - **字幕不會在靜音段落殘留**：超過 1.5 秒的空檔後，上一句會在 0.7 秒內消失。
 - **同語言不翻譯**：字幕軌語言與目標語言相同時只顯示原文，不送出任何翻譯請求。
@@ -138,24 +151,25 @@ Gemini 批次翻譯使用結構化 ID 配對，降低多句翻譯回傳順序改
 
 依目前版本設定，可使用或保留的 Provider 包含：
 
-- 自動免費翻譯（免 Key，順序：Google Free → Google Dictionary → MyMemory）
+- 自動免費翻譯（免金鑰，順序為 Google Dictionary → MyMemory）
 - **DeepL API**（自備 Key；免費方案每月 50 萬字元）
 - **Microsoft Translator**（Azure，自備 Key 與區域；F0 免費層每月 200 萬字元）
-- **本機翻譯 Bergamot**（不送出字幕，見下方）
-- Google 免費翻譯端點
-- Google Cloud Translation Basic v2（Legacy）
+- **本機翻譯 Bergamot**（預設在瀏覽器內翻譯）
+- **本機 Qwen 1.5B**（實驗功能，使用 WebGPU）
+- Google Dictionary（非官方，免金鑰）
+- Google Cloud Translation Basic v2（使用自己的 Google Cloud 專案與 API 金鑰）
 - Cloud Translation v3 Proxy
 - LibreTranslate
 - Lingva
 - MyMemory
 
-第三方服務的可用性、速率限制與政策由各服務自行決定。
+第三方服務的可用性、速率限制與政策由各服務自行決定。可在 Popup 的「翻譯」查看免費端點狀態和上次檢查時間。
 
 v0.61.0 移除了 Microsoft Edge 免費端點（2026 年 10 月實測回傳 404）。
 
 ### 本機翻譯（Bergamot）
 
-在擴充功能自己的 Web Worker 裡用 WebAssembly 執行 [Bergamot](https://browser.mt/) 翻譯引擎，字幕文字不會送到任何伺服器。
+Bergamot 在擴充功能的 Web Worker 中執行，預設只在瀏覽器內翻譯字幕。 [Bergamot 專案](https://browser.mt/)
 
 | 項目 | 說明 |
 |---|---|
@@ -164,14 +178,22 @@ v0.61.0 移除了 Microsoft Edge 免費端點（2026 年 10 月實測回傳 404�
 | 中文 | en→zh-Hant（繁體）、en→zh-Hans（簡體）皆有模型 |
 | 其他語言 | 沒有直接模型時經英文轉換（例如 ja→en→zh-Hant） |
 | 記憶體 | 翻譯時約 300–600 MB |
-| 來源語言 | 取自 YouTube 字幕軌；Twitch 與沒有字幕軌的畫面字幕無法使用 |
-| 失敗時 | 預設只顯示錯誤；勾選「失敗時改用免費雲端翻譯」才會改用 Google |
+| 來源語言 | 採用字幕軌或彈幕的語言資訊。缺少標示時，會嘗試在裝置上辨識文字 |
+| 雲端備援 | 只有啟用「本機翻譯失敗時改用免費雲端翻譯」，才會在本機翻譯失敗後把文字送往免費翻譯服務 |
 
-使用方式：設定頁 →「翻譯」→ 選「本機翻譯 Bergamot」→ 按「準備本機模型」並允許下載。
+在設定的「翻譯」選擇「本機翻譯 Bergamot」。首次使用時允許模型下載。若未出現瀏覽器權限提示，按「允許下載模型」再接受提示。擴充功能依當前字幕與目標語言自動準備模型。
 
-Chrome 版本無法使用：MV3 service worker 不能建立 Worker。
+目前的套件與本機模型測試以桌面 Firefox 為準。 [Chrome MV3 歷史範本](archive/chrome-mv3-template/README.md)
 
 ---
+
+### 本機 Qwen 1.5B（實驗）
+
+在桌面 Firefox 的「翻譯」設定中，選擇「本機 Qwen 1.5B（實驗）」，按「準備本機模型」並允許下載。請保持設定頁開啟直到模型就緒。模型約 0.88 GB，需使用支援 WebGPU 與 `shader-f16` 的顯示晶片。狀態顯示就緒後，可按「目前翻譯來源測試」確認能取得譯文。模型保留在這個瀏覽器設定檔，也可從同一頁刪除。
+
+Qwen 在擴充功能的 Worker 執行。字幕預取沿用現有佇列與譯文快取，每次最多生成三句。字幕文字和單字譯義只在裝置上推論。模型失敗時會顯示翻譯錯誤。首次下載與載入會等待，實際翻譯速度依裝置、字幕內容及播放速度而異。
+
+可在本機 Qwen 設定勾選「先準備字幕，再開始播放」。有時間碼的 YouTube 錄播會先從目前位置準備約 6 秒播放時間的譯文，播放時持續補上後面的句子。倍速播放時按實際播放時間計算，開播最多等 10 秒，也可按「直接播放」。開播等候逾時，影片會繼續播放，優先翻譯目前影片時間 15 秒後的字幕。已快取的譯文照常顯示。
 
 ## 批次翻譯
 
@@ -214,6 +236,12 @@ Chrome 版本無法使用：MV3 service worker 不能建立 Worker。
 
 ---
 
+## Niconico 彈幕
+
+在 Popup 的「一般」開啟「Niconico 日文彈幕翻譯」，並在 Niconico 播放器開啟彈幕。可分別選擇日文區與繁中區。日文彈幕依共用的目標語言翻譯，繁中區保留原文。開啟「顯示原文」時，日文原文會以較小字體顯示在譯文下方。
+
+Popup 的「一般」可分別開關 YouTube、Twitch 和 Niconico。右上角的總開關適用於全部網站。翻譯來源與目標語言共用，因此同時播放時會使用同一個翻譯服務的額度或同一個本機模型。
+
 ## Twitch Live 支援
 
 除了 YouTube，本專案也包含獨立的 Twitch Live Caption Adapter。
@@ -238,9 +266,9 @@ Twitch Live Caption 使用短時間穩定與合併機制，減少即時 CC 逐�
 
 ---
 
-## YouTube 與 Twitch 採分離架構
+## 三個網站的字幕來源
 
-為降低其中一個平台改版後影響另一個平台，兩者的字幕來源邏輯刻意分開：
+YouTube、Twitch Live 和 Niconico 各自由自己的腳本讀取原文並顯示字幕或彈幕。
 
 ```text
 YouTube
@@ -255,6 +283,11 @@ Twitch Live
 ├─ twitch-content.css
 ├─ HTML5 TextTrack
 └─ Native CC DOM fallback
+
+Niconico
+├─ niconico-content.js / niconico-content.css
+├─ niconico-page-bridge.js
+└─ 日文區與繁中區彈幕
 
 共用
 ├─ background.js
@@ -279,7 +312,7 @@ Twitch 功能不會直接使用 YouTube 的 timed-text 或 Adaptive Prefetch。
 
 **[安裝 YouTube雙語字幕翻譯](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)**
 
-Firefox Add-ons 商店上的版本可能因審核流程而與 GitHub 原始碼最新版本存在時間差。
+這份原始碼的版本為 v0.62.13。Firefox Add-ons 顯示該商店目前提供的版本。桌面版 Firefox 的最低版本要求由套件的 manifest 指定，目前為 140。 [Firefox manifest](manifest.json)
 
 ### 方法二：Firefox 暫時載入原始碼
 
@@ -312,7 +345,10 @@ Firefox 關閉後，暫時載入的擴充功能會被移除。
 ├─ manifest.json
 ├─ lang-codes.js          # 共用語言代碼表（各翻譯來源的繁簡中文代碼）
 ├─ bergamot-engine.js     # 本機翻譯：Worker、模型下載與快取、狀態
-├─ vendor/bergamot/       # Bergamot WASM 引擎（第三方、未修改）
+├─ vendor/bergamot/       # Bergamot WASM 引擎
+├─ qwen-engine.js         # Qwen 模型準備、狀態與翻譯
+├─ qwen-worker.mjs        # WebGPU 推論
+├─ vendor/qwen/           # WebLLM 執行檔、WASM 與來源說明
 ├─ background.js
 ├─ content.js
 ├─ content.css
@@ -321,6 +357,9 @@ Firefox 關閉後，暫時載入的擴充功能會被移除。
 │
 ├─ twitch-content.js
 ├─ twitch-content.css
+├─ niconico-content.js
+├─ niconico-content.css
+├─ niconico-page-bridge.js
 │
 ├─ popup/
 │  ├─ popup.html
@@ -333,7 +372,8 @@ Firefox 關閉後，暫時載入的擴充功能會被移除。
 │  └─ brand-cc-128.png
 │
 ├─ tests/
-│  ├─ translation-regression.cjs   # CI 回歸測試（假時鐘、無網路）
+│  ├─ translation-regression.cjs   # CI 翻譯回歸測試
+│  ├─ niconico-regression.cjs      # CI 彈幕回歸測試
 │  └─ live-provider-smoke.cjs      # 手動執行：實際呼叫免費翻譯端點
 │
 ├─ tools/
@@ -349,15 +389,14 @@ Firefox 關閉後，暫時載入的擴充功能會被移除。
 
 ```bash
 node tests/translation-regression.cjs
+node tests/niconico-regression.cjs
 ```
 
 ```bash
 python tools/build-xpi.py
 ```
 
-`build-xpi.py` 只打包執行所需的檔案（不含 `docs/`、`tests/`、`.github/`），輸出到 `dist/`。原始碼沒有經過壓縮或轉譯，上架時不需要另外提供 build source。
-
-其他版本的完整原始碼封包中，也可能包含 AMO Reviewer Notes 與測試報告，供 Firefox Add-ons 審核與開發驗證使用。
+`build-xpi.py` 將執行檔案及第三方授權說明打包到 `dist/`。`dist/` 和 `.xpi` 由 Git 忽略。測試 XPI 可在 Firefox 暫時載入，公開下載檔可另外附在 GitHub Release。 [Bergamot 來源](vendor/bergamot/README.md) · [Qwen 執行檔來源](vendor/qwen/README.md)
 
 ---
 
@@ -405,13 +444,7 @@ Twitch Live 功能目前只處理 Twitch 已提供的 Closed Captions，不擷�
 
 ## 權限說明
 
-擴充功能需要存取 YouTube／Twitch 頁面，才能：
-
-- 讀取字幕狀態
-- 取得 timed-text
-- 顯示雙語字幕 Overlay
-- 加入播放器字幕控制
-- 在 SPA 路由切換時清理／重建字幕狀態
+擴充功能需要存取 YouTube、Twitch 與 Niconico 頁面，才能讀取對應的字幕或彈幕，並加入播放器控制。
 
 部分 Host Permission 則用於使用者選擇的翻譯、字典與圖片服務。
 
@@ -423,9 +456,9 @@ Twitch Live 功能目前只處理 Twitch 已提供的 Closed Captions，不擷�
 
 ### 為什麼字幕有原文，譯文還沒出現？
 
-可能是翻譯尚未完成、翻譯服務限流，或 YouTube 的完整字幕下載失敗。v0.53.0 加入當前字幕優先排程、有限次重試，以及預取補回畫面；完整字幕下載失敗時改用畫面字幕組句，最長等待約 2.5 秒，播放加速時會縮短。這段組句時間不包含翻譯服務的網路與生成時間。
+播放中切換翻譯來源或跳到新位置時，外掛會先準備後面的字幕，當前句可能先顯示原文。如果 YouTube 未提供完整時間軸，外掛會等畫面出現字幕後組句再翻譯。端點限流、網路延遲和本機模型準備時間也會影響出字速度。
 
-若持續失敗，請檢查目前翻譯來源的錯誤訊息；Gemini 可在設定頁測試金鑰與模型。切換來源後會清除舊譯文快取。
+若持續失敗，請檢查目前翻譯來源的錯誤訊息；Gemini 可在設定頁測試金鑰與模型。切換來源後會依新的翻譯設定取得譯文。
 
 ### 為什麼 YouTube 的字幕不是照官方 CC 每一小段顯示？
 
@@ -455,8 +488,7 @@ YouTube 自動 CC 常會逐字更新或因版面換行產生很短的 fragment�
 
 ## 已知限制
 
-- YouTube、Twitch 都可能隨時調整內部 DOM 或字幕服務。
-- YouTube Native Auto-Translate 不是公開穩定 API，可能出現限流或暫時不可用。
+- 三個網站皆可能調整播放器或字幕資料格式。YouTube 完整字幕資料若暫時無法取得，外掛會改用畫面字幕。
 - 免費翻譯端點可能調整速率限制或回傳格式。
 - Gemini / Google Cloud 等服務的配額、價格與模型清單由服務供應商決定。
 - Twitch 第一階段僅支援 Live 原生 CC，不支援以語音辨識產生字幕。
@@ -470,7 +502,7 @@ YouTube 自動 CC 常會逐字更新或因版面換行產生很短的 fragment�
 
 - Firefox-first
 - 穩定性優先
-- YouTube / Twitch 平台模組隔離
+- YouTube、Twitch、Niconico 分別處理各自的字幕或彈幕來源
 - 不使用遠端 JavaScript
 - 不硬編碼 API Key
 - 不要求不必要的網站權限
@@ -483,22 +515,7 @@ YouTube 自動 CC 常會逐字更新或因版面換行產生很短的 fragment�
 
 ## 版本紀錄
 
-完整版本變更請閱讀：
-
-**[CHANGELOG.md](./CHANGELOG.md)**
-
-目前原始碼的主要近期功能包含：
-
-- v0.61.0 DeepL／Azure 自備 Key、本機 Bergamot 翻譯、移除失效的 Microsoft Edge 端點
-- v0.60.0 翻譯核心重寫：繁簡代碼表、Provider 優先佇列、手動字幕整句合併、本機翻譯快取
-- Gemini API Provider
-- Gemini 主要／備援模型
-- 8／12／16 句 Provider-aware Batch
-- 90～150 秒播放速度自適應預取
-- YouTube Timed Sentence Sync
-- 當前字幕優先排程、逐句完成通知與預取去重
-- 翻譯重試、快取失效與字幕下載 timeout
-- Twitch Live Native CC 雙語字幕
+[v0.62.13 更新](CHANGELOG.md#v06213---2026-12-05) · [v0.62.11 更新摘要](docs/releases/v0.62.11.md) · [完整版本紀錄](CHANGELOG.md)
 
 ---
 

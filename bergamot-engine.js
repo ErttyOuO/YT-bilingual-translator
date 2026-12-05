@@ -34,7 +34,9 @@
     DOWNLOAD: 'BERGAMOT_MODEL_DOWNLOAD_FAILED',
     ENGINE: 'BERGAMOT_ENGINE_LOAD_FAILED',
     MODEL_INIT: 'BERGAMOT_MODEL_INIT_FAILED',
-    TRANSLATE: 'BERGAMOT_TRANSLATE_FAILED'
+    TRANSLATE: 'BERGAMOT_TRANSLATE_FAILED',
+    BUSY: 'BERGAMOT_MODEL_BUSY',
+    CLEAR: 'BERGAMOT_MODEL_CLEAR_FAILED'
   });
 
   class BergamotError extends Error {
@@ -49,6 +51,9 @@
 
   const status = { state: 'idle', pair: '', received: 0, total: 0, error: null, updatedAt: 0 };
   const setStatus = (patch) => Object.assign(status, patch, { updatedAt: Date.now() });
+  let activePreparations = 0;
+  let clearing = false;
+  const isBusy = () => activePreparations > 0 || clearing;
 
   // ---- permissions -------------------------------------------------------------
   const hasModelPermission = async () => {
@@ -112,6 +117,7 @@
         // Fall through to a fresh download.
       }
       try {
+        if (!await hasModelPermission()) throw new BergamotError(CODES.PERMISSION);
         const [server, collection] = await Promise.all([fetchJson(`${SETTINGS_SERVER}/`), fetchJson(RECORDS_URL)]);
         const records = (collection?.data || [])
           .filter((r) => r?.attachment?.location && r.fromLang && r.toLang && r.fileType)
@@ -126,6 +132,7 @@
         return registry;
       } catch (error) {
         registryPromise = null;
+        if (error instanceof BergamotError) throw error;
         throw new BergamotError(CODES.REGISTRY, error.message || String(error), 503);
       }
     })();
@@ -336,10 +343,16 @@
     const from = toModelLang(sourceLang);
     const to = toModelLang(targetLang);
     if (from === to) throw new BergamotError(CODES.SAME_LANGUAGE, `${from}`);
-    const plan = await planTranslation(from, to);
-    for (const step of plan.steps) await ensureModel(step);
-    setStatus({ state: 'ready', pair: `${from}|${to}`, error: null });
-    return plan;
+    if (clearing) throw new BergamotError(CODES.BUSY, '', 503);
+    activePreparations += 1;
+    try {
+      const plan = await planTranslation(from, to);
+      for (const step of plan.steps) await ensureModel(step);
+      setStatus({ state: 'ready', pair: `${from}|${to}`, error: null });
+      return plan;
+    } finally {
+      activePreparations -= 1;
+    }
   };
 
   // texts: string[] -> Promise<string[]>
@@ -368,15 +381,27 @@
   };
 
   const clearModels = async () => {
-    resetEngine(new BergamotError(CODES.ENGINE, 'models cleared'));
-    registryPromise = null;
-    await dbRequest('readwrite', (store) => store.clear()).catch(() => undefined);
-    await EXT.storage.local.remove(RECORDS_CACHE_KEY).catch(() => undefined);
-    setStatus({ state: 'idle', pair: '', received: 0, total: 0, error: null });
-    return { ok: true };
+    if (isBusy()) throw new BergamotError(CODES.BUSY);
+    clearing = true;
+    try {
+      resetEngine(new BergamotError(CODES.ENGINE, 'models cleared'));
+      registryPromise = null;
+      await dbRequest('readwrite', (store) => store.clear());
+      await EXT.storage.local.remove(RECORDS_CACHE_KEY);
+      setStatus({ state: 'idle', pair: '', received: 0, total: 0, error: null });
+      return { ok: true };
+    } catch (error) {
+      const failure = new BergamotError(CODES.CLEAR, error?.message || String(error));
+      setStatus({ state: 'error', error: { code: failure.code, message: failure.message } });
+      throw failure;
+    } finally {
+      clearing = false;
+    }
   };
 
-  const getStatus = async () => ({ ...status, permission: await hasModelPermission(), modelOrigins: MODEL_ORIGINS.slice() });
+  const getStatus = async () => ({
+    ...status, busy: isBusy(), permission: await hasModelPermission(), modelOrigins: MODEL_ORIGINS.slice()
+  });
 
   globalThis.YTBBI_BERGAMOT = Object.freeze({
     CODES, BergamotError, MODEL_ORIGINS, translateTexts, prepare, listDirections, clearModels, getStatus,

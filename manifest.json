@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "YT Bilingual Translator",
-  "version": "0.61.0",
-  "description": "Bilingual subtitles for YouTube and Twitch Live with sentence-level translation, DeepL/Azure keys and local translation.",
+  "version": "0.62.13",
+  "description": "Bilingual subtitles for YouTube and Twitch Live, plus Niconico comment translation.",
   "icons": {
     "48": "icons/brand-cc-48.png",
     "96": "icons/brand-cc-96.png",
@@ -12,8 +12,9 @@
     "storage",
     "tabs",
     "*://*.youtube.com/*",
+    "https://www.nicovideo.jp/*",
+    "https://*.nvcomment.nicovideo.jp/*",
     "*://*.twitch.tv/*",
-    "https://translate.googleapis.com/*",
     "https://clients5.google.com/*",
     "https://translation.googleapis.com/*",
     "https://generativelanguage.googleapis.com/*",
@@ -34,10 +35,24 @@
     "https://api.deepl.com/*",
     "https://api.cognitive.microsofttranslator.com/*",
     "https://firefox.settings.services.mozilla.com/*",
-    "https://firefox-settings-attachments.cdn.mozilla.net/*"
+    "https://firefox-settings-attachments.cdn.mozilla.net/*",
+    "https://huggingface.co/*",
+    "https://*.cdn.hf.co/*"
   ],
   "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
   "content_scripts": [
+    {
+      "matches": ["https://www.nicovideo.jp/*"],
+      "js": ["niconico-page-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.nicovideo.jp/*"],
+      "js": ["niconico-content.js"],
+      "css": ["niconico-content.css"],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "*://*.youtube.com/*"
@@ -96,6 +111,7 @@
     "scripts": [
       "lang-codes.js",
       "bergamot-engine.js",
+      "qwen-engine.js",
       "background.js"
     ],
     "persistent": false
