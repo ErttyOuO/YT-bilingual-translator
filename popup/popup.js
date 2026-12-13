@@ -6,7 +6,7 @@
   const DEFAULT_SETTINGS = {
     enabled: true,
     twitchEnabled: true,
-    youtubeEnabled: true,
+    youtubeEnabled: true, youtubeVoice: false, twitchVoice: false,
     niconicoEnabled: false,
     niconicoJapaneseEnabled: true,
     niconicoChineseEnabled: true,
@@ -114,7 +114,7 @@
     renderFreeEndpoints();
   };
 
-  const PLATFORM_SETTINGS = ['youtubeEnabled', 'twitchEnabled', 'niconicoEnabled', 'niconicoJapaneseEnabled', 'niconicoChineseEnabled'];
+  const PLATFORM_SETTINGS = ['youtubeVoice', 'twitchVoice', 'youtubeEnabled', 'twitchEnabled', 'niconicoEnabled', 'niconicoJapaneseEnabled', 'niconicoChineseEnabled'];
   const fields = [
     'enabled',
     ...PLATFORM_SETTINGS,
@@ -806,7 +806,7 @@
     setStatus(t('statusCleared'));
   };
 
-  const panelOrder = ['panel-general', 'panel-translation', 'panel-subtitle', 'panel-learning', 'panel-performance', 'panel-advanced'];
+  const panelOrder = ['panel-general', 'panel-translation', 'panel-subtitle', 'panel-voice', 'panel-learning', 'panel-performance', 'panel-advanced'];
 
   const activatePanel = (panelId) => {
     if (!panelId) return;
@@ -913,6 +913,136 @@
     }
   };
 
+  // Only the current YouTube watch tab can start a capture. A stale popup
+  // must never start capture after a navigation to another video.
+  const bindVoiceManager = async () => {
+    const info = $('voiceInfo');
+    const folder = $('voiceFolder');
+    $('voiceWelcome').href = $('voiceSetup').href = globalThis.YTBBI_VOICE_SETUP;
+    const request = async action => {
+      try {
+        const response = await EXT.runtime.sendNativeMessage('com.ytbbi.voice', { id: 0, message: { action } });
+        const name = response?.result?.edition;
+        if (response?.result?.installed && (name === 'Lite' || name === 'Boost')) {
+          $('voiceEdition').textContent = name === 'Boost' ? 'Lite Boost · NVIDIA' : 'Lite · CPU';
+          $('voiceEdition').hidden = false;
+        }
+        return !!response?.result?.installed;
+      } catch { return false; }
+    };
+    folder.onclick = async () => {
+      if (!await request('folder')) {
+        folder.hidden = true;
+        info.textContent = t('voiceOffline');
+      }
+    };
+    if (!await request('status')) return;
+    folder.hidden = false;
+    if (!info.hasAttribute('data-live')) {
+      info.dataset.i18n = 'voiceInstalled';
+      info.textContent = t('voiceInstalled');
+    }
+  };
+
+  let voiceEpoch = 0;
+  const bindVoiceQuickAction = async () => {
+    const epoch = ++voiceEpoch;
+    $('voiceQuick').hidden = true;
+    $('voiceToggle').onclick = null;
+    const infoEl = $('voiceInfo');
+    if (infoEl.hasAttribute('data-live')) {
+      infoEl.removeAttribute('data-live');
+      infoEl.dataset.i18n = $('voiceFolder').hidden ? 'voiceHint' : 'voiceInstalled';
+      infoEl.textContent = t(infoEl.dataset.i18n);
+    }
+    if (!EXT.tabs?.query || !EXT.tabs.sendMessage) return;
+    const panel = $('voiceQuick');
+    const button = $('voiceToggle');
+    try {
+      const [tab] = await EXT.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id || !/^https:\/\/([\w-]+\.)*(?:youtube\.com\/watch\?|twitch\.tv\/[^/?#]+(?:[/?#]|$))/.test(tab.url || '')) return;
+      const status = await EXT.tabs.sendMessage(tab.id, { type: 'YTBBI_VOICE_STATUS' });
+      if (epoch !== voiceEpoch || !status?.available) return;
+      const render = active => {
+        button.dataset.i18n = active ? 'voiceStop' : 'voiceStart';
+        button.textContent = t(button.dataset.i18n);
+        button.setAttribute('aria-pressed', String(active));
+      };
+      const info = $('voiceInfo');
+      const showState = state => {
+        render(state.active);
+        info.toggleAttribute('data-live', state.active);
+        info.dataset.i18n = state.active ? (state.loading ? 'voiceLoading' : 'voiceRunning')
+          : $('voiceFolder').hidden ? 'voiceHint' : 'voiceInstalled';
+        info.textContent = t(info.dataset.i18n);
+      };
+      showState(status);
+      panel.hidden = false;
+      if (status.active) {
+        const poll = setInterval(async () => {
+          try {
+            const current = await EXT.tabs.sendMessage(tab.id, { type: 'YTBBI_VOICE_STATUS' });
+            if (epoch !== voiceEpoch) return clearInterval(poll);
+            if (!current?.available || current.videoId !== status.videoId) throw Error();
+            showState(current);
+            if (!current.active) clearInterval(poll);
+          } catch {
+            clearInterval(poll);
+            showState({ active: false });
+            panel.hidden = true;
+          }
+        }, 1000);
+        window.addEventListener('pagehide', () => clearInterval(poll), { once: true });
+      }
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const [current] = await EXT.tabs.query({ active: true, currentWindow: true });
+          if (current?.id !== tab.id) { panel.hidden = true; return; }
+          const next = await EXT.tabs.sendMessage(tab.id, { type: 'YTBBI_VOICE_TOGGLE', videoId: status.videoId });
+          if (!next?.available || next.videoId !== status.videoId) { panel.hidden = true; return; }
+          render(next.active);
+          window.close();
+        } catch { panel.hidden = true; }
+        finally { button.disabled = false; }
+      };
+    } catch { if (epoch === voiceEpoch) panel.hidden = true; }
+  };
+
+  const bindModelRemoval = () => {
+    const prompt = $('modelConfirmation');
+    const open = $('clearBrowserModels');
+    const feedback = $('modelFeedback');
+    const close = () => {
+      prompt.hidden = true;
+      open.hidden = false;
+      open.focus();
+    };
+    open.addEventListener('click', () => {
+      feedback.hidden = true;
+      prompt.hidden = false;
+      open.hidden = true;
+      $('cancelModels').focus();
+    });
+    $('cancelModels').addEventListener('click', close);
+    $('confirmModels').addEventListener('click', async () => {
+      $('confirmModels').disabled = $('cancelModels').disabled = true;
+      const failures = [];
+      for (const [model, type] of [['Bergamot', 'YTBBI_BERGAMOT_CLEAR'], ['Qwen', 'YTBBI_QWEN_CLEAR']]) {
+        try {
+          const response = await sendMessage({ type });
+          if (!response?.ok) failures.push(model);
+          else if (model === 'Qwen') renderQwenStatus(response.status);
+        } catch { failures.push(model); }
+      }
+      feedback.textContent = failures.length ? t('modelFailed', { names: failures.join(', ') }) : t('modelCleared');
+      feedback.hidden = false;
+      $('confirmModels').disabled = $('cancelModels').disabled = false;
+      close();
+      if ($('translationProvider').value === 'bergamot') refreshBergamotStatus();
+    });
+  };
+
   const bindExternalLinks = () => {
     document.querySelectorAll('a[data-external-link]').forEach((link) => {
       link.addEventListener('click', async (event) => {
@@ -987,6 +1117,8 @@
 
     EXT.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      if (changes.youtubeVoice || changes.twitchVoice || changes.enabled || changes.twitchEnabled)
+        setTimeout(bindVoiceQuickAction, 200);
       for (const field of PLATFORM_SETTINGS) {
         if (changes[field]) writePlatformSetting(field, changes[field].newValue);
       }
@@ -1025,6 +1157,9 @@
     $('clearVocab').addEventListener('click', clearVocabulary);
 
     bindExternalLinks();
+    bindModelRemoval();
+    void bindVoiceManager();
+    void bindVoiceQuickAction();
 
     await renderVocabulary();
   };

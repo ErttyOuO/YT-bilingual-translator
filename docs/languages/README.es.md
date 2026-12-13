@@ -4,15 +4,25 @@ Extensión open-source para Firefox que convierte los subtítulos de YouTube en 
 
 [繁體中文](../../README.md) · [English](./README.en.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md) · [简体中文](./README.zh-CN.md)
 
-![Vista previa de la interfaz](../assets/hero-zh.png)
+[Créditos y componentes de terceros](../../README.md#參考專案與致謝)
 
-## Cambios de la versión v0.62.11
+![Vista previa de la interfaz](../assets/cover.svg)
+
+## v0.64.0 · IA
+
+En la pestaña IA, activa YouTube o Twitch en directo y pulsa IA en el reproductor. Ambos botones están ocultos de forma predeterminada.
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+En Windows x64 elige Lite (CPU, 2 GiB libres) o Lite Boost (NVIDIA, 4 GiB libres). Vuelve a ejecutar el instalador para cambiar de versión o eliminar los archivos locales. Desinstalar la extensión no los borra.
+
+## Uso de subtítulos CC
 
 - Al desactivar los subtítulos CC de YouTube, se cancelan las traducciones pendientes de esa pestaña. Si falla una solicitud ya enviada, se omiten los reintentos y las alternativas. Al volver a activar CC, la precarga se reanuda en la posición actual.
 - Con una transcripción completa, se traducen primero los próximos subtítulos 5 a 7 y luego se completan los anteriores que aún puedan mostrarse a tiempo.
 - El modo gratuito automático usa Google Dictionary y después MyMemory. Firefox de escritorio también ofrece Bergamot y Qwen 1.5B experimental. YouTube, Twitch Live y Niconico tienen interruptores independientes.
 
-[Notas de la versión](../releases/v0.62.11.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
+[Notas de la versión](../releases/v0.63.0.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
 
 ## Funciones principales
 
@@ -45,8 +55,3 @@ Página de YouTube
 → background script traduce con caché y failover
 → se muestran subtítulos bilingües y tarjetas de palabras
 ```
-
-
-## Actualización v0.18
-
-El popup ahora está organizado por pestañas. El asistente inicial permite elegir el idioma de la interfaz y el idioma de destino de los subtítulos por separado. El idioma de origen se detecta automáticamente.

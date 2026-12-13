@@ -7,7 +7,7 @@
 
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
-    twitchEnabled: true,
+    twitchEnabled: true, twitchVoice: false, sourceLang: "auto",
     uiLanguage: 'zh-TW',
     targetLang: 'zh-TW',
     showOriginal: true,
@@ -265,7 +265,7 @@
 
   const isProbablyCaptionButton = (button) => {
     if (!(button instanceof HTMLButtonElement)) return false;
-    if (button.closest('.tbt-twitch-overlay, .tbt-twitch-popover, .tbt-twitch-player-toggle')) return false;
+    if (button.closest('.tbt-twitch-overlay, .tbt-twitch-popover, .tbt-twitch-player-toggle, .ytbbi-voice, .ytbbi-voice-notice')) return false;
     const player = state.playerRoot || findPlayerRoot();
     if (player && !player.contains(button)) return false;
     const signature = [
@@ -392,7 +392,7 @@
   };
 
   const attemptAutoEnableCaptions = () => {
-    if (!isTwitchBilingualEnabled() || !isSupportedTwitchLivePage()) return;
+    if (voice?.active || !isTwitchBilingualEnabled() || !isSupportedTwitchLivePage()) return;
     bindCaptionTracks();
     if (hasUsableCaptionTrack()) return;
 
@@ -465,7 +465,7 @@
     const text = normalizeText(state.domCandidateText);
     state.domCandidateText = '';
     state.domCandidateStartedAt = 0;
-    if (!text || !isTwitchBilingualEnabled()) return;
+    if (voice?.active || !text || !isTwitchBilingualEnabled()) return;
     if (Date.now() - state.lastTextTrackCueAt < TEXTTRACK_SOURCE_LOCK_MS) return;
     state.activeCaptionSource = 'dom';
     handleNativeCaptionText(text, 'dom');
@@ -526,7 +526,7 @@
   };
 
   const handleNativeCaptionText = (rawText, source) => {
-    if (!isTwitchBilingualEnabled() || !isSupportedTwitchLivePage()) return;
+    if (voice?.active || !isTwitchBilingualEnabled() || !isSupportedTwitchLivePage()) return;
     const text = normalizeText(rawText);
     if (!text) return;
     if (source === 'dom' && Date.now() - state.lastTextTrackCueAt < TEXTTRACK_SOURCE_LOCK_MS) return;
@@ -593,7 +593,7 @@
     state.pendingText = '';
     state.pendingStartedAt = 0;
     state.pendingUpdatedAt = 0;
-    if (!text || !isTwitchBilingualEnabled()) return;
+    if (voice?.active || !text || !isTwitchBilingualEnabled()) return;
 
     state.currentDisplayText = text;
     const seq = ++state.requestSeq;
@@ -722,7 +722,8 @@
     return state.overlay;
   };
 
-  const showOverlay = ({ original = '', translation = '', status = '' }) => {
+  const showOverlay = ({ original = '', translation = '', status = '', fromVoice = false }) => {
+    if (!!voice?.active !== fromVoice) return;
     if (!isTwitchBilingualEnabled()) return;
     const overlay = ensureOverlay();
     if (!overlay) return;
@@ -1102,7 +1103,36 @@
     }
   };
 
+  const voice = globalThis.createYtbbiVoice?.({
+    t, id: getChannelKey, video: () => state.video, player: () => state.playerRoot,
+    available: () => !!state.settings.twitchVoice && isTwitchBilingualEnabled() &&
+      isSupportedTwitchLivePage() && !!state.video?.isConnected && !!state.playerRoot?.isConnected &&
+      !/Android/i.test(navigator.userAgent),
+    source: () => state.settings.sourceLang, target: () => state.settings.targetLang,
+    missing: () => !findCaptionButton() && !hasUsableCaptionTrack(),
+    ad: () => !!state.playerRoot?.querySelector('[data-a-target="video-ad-label"], [data-test-selector="ad-banner-default-text"]'),
+    reset: () => {
+      ++state.requestSeq;
+      clearTimeout(state.mergeTimer);
+      clearTimeout(state.domCandidateTimer);
+      state.currentDisplayText = state.lastNativeText = state.pendingText = state.domCandidateText = '';
+      state.lastAcceptedTextBySource = {texttrack:'', dom:''};
+      hideOverlay(true);
+      if (!voice.active) queueMicrotask(syncContext);
+    },
+    render: msg => showOverlay({...msg, fromVoice:true}), clear: () => hideOverlay(true)
+  });
+  function refreshVoice() {
+    voice?.check();
+    const root = state.playerRoot;
+    const anchor = state.playerToggleButton || root?.querySelector(
+      '[data-a-target="player-settings-button"], [data-a-target="player-fullscreen-button"]');
+    voice?.refresh(anchor);
+  }
+
   const deactivate = () => {
+    voice?.stop();
+    voice?.refresh(null);
     clearTimeout(state.mergeTimer);
     clearTimeout(state.domCandidateTimer);
     state.domCandidateTimer = 0;
@@ -1138,7 +1168,10 @@
     const channelKey = getChannelKey();
     const video = findActiveVideo();
     const player = findPlayerRoot(video);
-    if (!video || !player) return false;
+    if (!video || !player) {
+      voice?.refresh(null);
+      return false;
+    }
 
     if (channelKey !== state.channelKey) {
       deactivate();
@@ -1149,6 +1182,8 @@
     state.video = video;
     state.playerRoot = player;
     ensurePlayerToggle();
+    refreshVoice();
+    if (voice?.active) return true;
     if (isTwitchBilingualEnabled()) {
       ensureOverlay();
       bindCaptionTracks();
@@ -1167,7 +1202,7 @@
     state.observer = new MutationObserver((mutations) => {
       if (!isSupportedTwitchLivePage()) return;
       ensurePlayerToggle();
-      if (!isTwitchBilingualEnabled()) return;
+      if (voice?.active || !isTwitchBilingualEnabled()) return;
       let shouldScan = false;
       for (const mutation of mutations) {
         const target = mutation.target?.nodeType === Node.TEXT_NODE ? mutation.target.parentElement : mutation.target;
@@ -1215,7 +1250,7 @@
       if (!isSupportedTwitchLivePage()) return;
       syncContext();
       ensurePlayerToggle();
-      if (!isTwitchBilingualEnabled()) return;
+      if (voice?.active || !isTwitchBilingualEnabled()) return;
       bindCaptionTracks();
       attemptAutoEnableCaptions();
       scanNativeCaptionDom(state.playerRoot || document);
@@ -1223,6 +1258,7 @@
   };
 
   const onSettingsChanged = async () => {
+    const previous = state.settings;
     const wasEffective = isTwitchBilingualEnabled();
     state.settings = await storageGet();
     state.requestSeq += 1;
@@ -1231,11 +1267,17 @@
     const isEffective = isTwitchBilingualEnabled();
     applySettingsToDom();
     updatePlayerToggleState();
+    if (previous.targetLang !== state.settings.targetLang || previous.sourceLang !== state.settings.sourceLang) voice?.stop();
+    refreshVoice();
+    if (voice?.active) return;
     if (!isEffective) {
       clearTimeout(state.mergeTimer);
       clearTimeout(state.domCandidateTimer);
       state.pendingText = '';
       state.domCandidateText = '';
+      // A discarded pending cue must be eligible when captions resume.
+      state.lastNativeText = '';
+      state.lastAcceptedTextBySource = { texttrack: '', dom: '' };
       hideOverlay(true);
       restoreNativeCaptionNodes();
       restoreTrackVisibility();
@@ -1243,7 +1285,8 @@
     }
     if (!wasEffective && isEffective) state.autoEnableLastAttemptAt = 0;
     syncContext();
-    if (state.currentDisplayText) {
+    // Let the merge timer deliver a newer cue using the updated settings.
+    if (state.currentDisplayText && !state.pendingText) {
       state.pendingText = state.currentDisplayText;
       flushPendingCaption();
     }
@@ -1252,6 +1295,15 @@
   const installSettingsListeners = () => {
     try {
       EXT.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+        if (message?.type === 'YTBBI_VOICE_STATUS' || message?.type === 'YTBBI_VOICE_TOGGLE') {
+          if (_sender.id !== EXT.runtime.id || _sender.url?.split(/[?#]/, 1)[0] !== EXT.runtime.getURL('popup/popup.html')) return false;
+          syncContext();
+          const videoId = getChannelKey();
+          const available = !!voice?.available();
+          if (available && message.type === 'YTBBI_VOICE_TOGGLE' && videoId === message.videoId) voice.toggle();
+          sendResponse({available,videoId,active:!!voice?.active,loading:!!voice?.loading});
+          return false;
+        }
         if (!message || message.type !== 'YTBBI_SETTINGS_UPDATED') return false;
         onSettingsChanged().then(() => sendResponse({ ok: true }));
         return true;

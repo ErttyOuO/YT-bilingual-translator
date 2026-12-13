@@ -226,7 +226,7 @@ Popup 第一次開啟時會檢查 `storage.local.onboardingDone`。若尚未完�
 
 ## 參考來源與後續開發說明
 
-本專案在設計字幕資料讀取、批次預取、翻譯備援與互動單字卡時，參考了 Read Frog、yt-dual-sub、BilingualTube、YouTube Subtitle Translator、multi-subs-yt、youtube-live-translate 等開源專案的架構方向。
+字幕與互動學習的設計參考、Windows 語音字幕的來源，以及隨套件提供的第三方元件，統一列於[參考專案與致謝](../README.md#參考專案與致謝)。
 
 目前實作以本專案自有程式碼重寫為主，避免直接複製 GPL 專案內容。日後新增功能時，建議優先維持以下原則：
 
@@ -335,7 +335,7 @@ translateText（當前字幕，priority 1）   prefetch（priority 0）
 
 ## v0.61 翻譯來源與本機翻譯（歷史紀錄）
 
-以下保留 v0.61 的行為。現行版本的端點與模型使用方式請參閱 [免費翻譯指南](FREE_TRANSLATION_GUIDE.zh-TW.md) 和 [本機 Bergamot 說明](../README.md#本機翻譯bergamot)。
+以下保留 v0.61 的行為。現行版本的端點與模型使用方式請參閱 [免費翻譯指南](FREE_TRANSLATION_GUIDE.zh-TW.md) 和 [本機 Bergamot 說明](USAGE.zh-TW.md#本機翻譯bergamot)。
 
 ### 翻譯來源順序
 

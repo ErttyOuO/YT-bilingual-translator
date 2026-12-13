@@ -4,15 +4,25 @@ YouTube 자막을 원문 자막, 선택한 대상 언어 번역, 단어 학습 �
 
 [繁體中文](../../README.md) · [English](./README.en.md) · [日本語](./README.ja.md) · [Español](./README.es.md) · [简体中文](./README.zh-CN.md)
 
-![인터페이스 미리보기](../assets/hero-zh.png)
+[참고 프로젝트 및 외부 구성 요소](../../README.md#參考專案與致謝)
 
-## v0.62.11 업데이트
+![인터페이스 미리보기](../assets/cover.svg)
+
+## v0.64.0 · AI 자막
+
+AI 자막 탭에서 YouTube 또는 Twitch 라이브를 켜고 플레이어의 AI를 누르세요. 두 버튼은 기본적으로 숨겨집니다.
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+Windows x64에서는 Lite(CPU, 여유 공간 2 GiB) 또는 Lite Boost(NVIDIA, 4 GiB)를 선택하세요. 전환 또는 삭제하려면 설치 프로그램을 다시 실행하세요. 확장 기능을 삭제해도 모델은 남습니다.
+
+## CC 사용 방법
 
 - YouTube CC를 끄면 해당 탭의 대기 중인 자막 번역을 취소합니다. 이미 보낸 요청이 실패하면 재시도나 대체 번역을 중단합니다. CC를 다시 켜면 현재 위치부터 미리 번역합니다.
 - 전체 자막 타임라인을 가져올 수 있으면 앞으로 나올 자막 중 5~7번째를 먼저 번역한 뒤, 표시할 시간이 남은 자막을 보충합니다.
 - 자동 무료 모드는 Google Dictionary와 MyMemory를 순서대로 사용합니다. 데스크톱 Firefox에서는 Bergamot과 실험 기능인 Qwen 1.5B도 선택할 수 있습니다. YouTube, Twitch Live, Niconico는 각각 켜고 끌 수 있습니다.
 
-[릴리스 정보](../releases/v0.62.11.md) · [테스트 결과](../TEST_CHECKLIST.md)
+[릴리스 정보](../releases/v0.63.0.md) · [테스트 결과](../TEST_CHECKLIST.md)
 
 ## 주요 기능
 
@@ -45,8 +55,3 @@ YouTube 페이지
 → background script가 캐시와 failover로 번역
 → 이중 자막과 단어 카드를 페이지에 표시
 ```
-
-
-## v0.18 업데이트
-
-popup 설정이 탭으로 정리되었고, 첫 실행 시 인터페이스 언어와 자막 번역 대상 언어를 따로 선택할 수 있습니다. 원본 자막 언어는 자동 감지됩니다.

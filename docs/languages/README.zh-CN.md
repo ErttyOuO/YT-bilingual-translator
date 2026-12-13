@@ -4,15 +4,25 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 
 [繁體中文](../../README.md) · [English](./README.en.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md) · [Español](./README.es.md)
 
-![界面预览](../assets/hero-zh.png)
+[参考项目与第三方组件](../../README.md#參考專案與致謝)
 
-## v0.62.11 源码更新
+![界面预览](../assets/cover.svg)
+
+## v0.64.0 · AI 字幕
+
+在“AI 字幕”页分别启用 YouTube 或 Twitch 直播，点击播放器 AI 才开始识别。两个按钮默认隐藏。
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+Windows x64 可选 Lite（CPU，预留 2 GiB）或 Lite Boost（NVIDIA，预留 4 GiB）。重新运行安装程序可切换版本或完整移除。卸载扩展不会删除本机模型。
+
+## 使用 CC 字幕
 
 - 关闭 YouTube CC 会取消当前标签页排队的字幕翻译。已经发送的请求失败后停止重试与备用翻译。重新打开 CC 会从当前进度恢复预译。
 - 有完整字幕时间轴时，所有 YouTube 翻译来源都先翻还没开始的第 5～7 句，再补上来得及显示的字幕。
 - 自动免费依次使用 Google Dictionary 和 MyMemory。桌面 Firefox 也提供 Bergamot 和实验性的本地 Qwen 1.5B。YouTube、Twitch Live 和 Niconico 各自有独立开关。
 
-[版本说明](../releases/v0.62.11.md) · [测试记录](../TEST_CHECKLIST.md)
+[版本说明](../releases/v0.63.0.md) · [测试记录](../TEST_CHECKLIST.md)
 
 ## 主要功能
 
@@ -45,8 +55,3 @@ YouTube 页面
 → background script 使用缓存与 failover 翻译
 → 页面显示双语字幕与单词卡
 ```
-
-
-## v0.18 更新
-
-popup 设置页已改为分页分类。第一次使用时会先选择插件界面语言，再选择字幕翻译目标语言；来源字幕仍会自动检测。

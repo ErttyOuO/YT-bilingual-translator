@@ -19,6 +19,8 @@ jobs:
           node --check qwen-engine.js
           node --check qwen-worker.mjs
           node --check background.js
+          node --check voice-background.js
+          node --check voice.js
           node --check content.js
           node --check twitch-content.js
           node --check page-bridge.js

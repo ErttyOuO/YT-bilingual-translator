@@ -47,6 +47,9 @@
             <select id="onboardingTargetLang" class="target-language-select"></select>
           </label>
           <p class="onboarding-hint" data-i18n="onboardingDefaultBilingual">未修改時，預設顯示英文原文與繁體中文字幕。</p>
+          <div class="voice-links"><span data-i18n="voiceOptional">選用 · Windows AI 語音字幕</span>
+            <a id="voiceWelcome" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="voiceDownload">下載安裝程式</a>
+          </div>
           <div class="button-row">
             <button id="onboardingBack" type="button" class="secondary" data-i18n="onboardingBack">上一步</button>
             <button id="onboardingDone" type="button" data-i18n="onboardingDone">開始使用</button>
@@ -59,6 +62,7 @@
       <button type="button" class="tab active" data-panel="panel-general" data-i18n="tabGeneral">一般</button>
       <button type="button" class="tab" data-panel="panel-translation" data-i18n="tabTranslation">翻譯</button>
       <button type="button" class="tab" data-panel="panel-subtitle" data-i18n="tabSubtitle">字幕</button>
+      <button type="button" class="tab" data-panel="panel-voice" data-i18n="voiceTab">AI 字幕</button>
       <button type="button" class="tab" data-panel="panel-learning" data-i18n="tabLearning">學習</button>
       <button type="button" class="tab" data-panel="panel-performance" data-i18n="tabPerformance">效能</button>
       <button type="button" class="tab" data-panel="panel-advanced" data-i18n="tabAdvanced">進階</button>
@@ -113,6 +117,29 @@
       </section>
     </section>
 
+    <section id="panel-voice" class="panel">
+      <section class="section card">
+        <h2 data-i18n="voiceHeading">在播放器顯示 AI 辨識按鈕</h2>
+        <label class="voice-row">YouTube<input type="checkbox" id="youtubeVoice" /></label>
+        <label class="voice-row">Twitch<input type="checkbox" id="twitchVoice" /></label>
+        <small data-i18n="voicePrivacy">點擊 AI 才開始辨識。關閉開關會停止該平台的辨識。</small>
+      </section>
+      <section class="section card compact-actions">
+        <h2 data-i18n="voiceOptional">Windows AI</h2>
+        <div id="voiceQuick" hidden>
+          <button type="button" class="wide" id="voiceToggle" data-i18n="voiceStart">使用 AI 語音字幕</button>
+
+        </div>
+        <div id="voiceManager">
+          <strong id="voiceEdition" hidden></strong>
+          <p class="reference-note" id="voiceInfo" role="status" data-i18n="voiceHint">首次使用請下載並執行 Windows AI 安裝程式，完成後再按 AI。</p>
+          <div class="voice-links">
+            <a id="voiceSetup" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="voiceInstaller">Windows AI 安裝程式</a>
+            <button type="button" id="voiceFolder" data-i18n="voiceFolder" hidden>開啟安裝資料夾</button>
+          </div>
+        </div>
+      </section>
+    </section>
     <section id="panel-translation" class="panel">
       <section class="section card">
         <h2 data-i18n="providerSection">翻譯來源</h2>
@@ -332,6 +359,21 @@
 
     <section id="panel-advanced" class="panel">
 
+      <section class="section card" id="localModels">
+        <h2 data-i18n="modelStorage">模型儲存與移除</h2>
+        <p class="reference-note" data-i18n="browserModels">Firefox 管理 Bergamot 和 Qwen。移除外掛時預設一併清除。清除翻譯快取不會刪除模型。</p>
+        <button id="clearBrowserModels" type="button" class="secondary wide" data-i18n="clearBrowserModels">刪除兩種瀏覽器模型</button>
+        <div id="modelConfirmation" hidden>
+          <p class="reference-note" data-i18n="modelWarning">只刪除 Bergamot 和 Qwen，保留設定和單字本。下次使用須重新下載。</p>
+          <div class="grid2 model-buttons">
+            <button type="button" class="secondary" id="cancelModels" data-i18n="modelCancel">取消</button>
+            <button type="button" id="confirmModels" data-i18n="modelConfirm">確認刪除</button>
+          </div>
+        </div>
+        <p id="modelFeedback" class="reference-note" role="status" hidden></p>
+        <strong>Windows · Cohere Nano + PLaMo</strong>
+        <p class="reference-note" data-i18n="voiceUninstall">安裝程式可完整移除 Windows 元件。移除外掛後，本機檔案仍會保留。</p>
+      </section>
       <section class="section card project-info-card">
         <h2 data-i18n="projectInfoSection">專案資訊</h2>
         <div class="link-list">
@@ -347,16 +389,28 @@
       </section>
 
       <section class="section card project-info-card">
-        <h2 data-i18n="openSourceReferences">參考與學習的開源專案</h2>
-        <p class="reference-note" data-i18n="referenceHelp">本專案重寫實作，沒有直接複製 GPL 專案程式碼；以下專案作為字幕架構、預取、備援與互動學習設計參考。</p>
+        <h2 data-i18n="openSourceReferences">參考專案與致謝</h2>
+        <a class="project-link" data-external-link href="https://github.com/ek0519/Transcribe-2.0" target="_blank" rel="noopener noreferrer">
+          <span>Transcribe 2.0 · ek0519</span>
+          <small data-i18n="voiceCredit">本機 AI 字幕的語音辨識、翻譯流程與模型選擇參考了這個專案。</small>
+        </a>
+        <p class="reference-note" data-i18n="referenceHelp">字幕顯示、預取、翻譯備援與單字學習的設計參考</p>
         <div class="reference-grid">
           <a data-external-link href="https://github.com/mengxi-ream/read-frog" target="_blank" rel="noopener noreferrer">Read Frog</a>
-          <a data-external-link href="https://github.com/reza-nzri/yt-dual-sub" target="_blank" rel="noopener noreferrer">yt-dual-sub</a>
           <a data-external-link href="https://github.com/rxliuli/bilingualtube" target="_blank" rel="noopener noreferrer">BilingualTube</a>
           <a data-external-link href="https://github.com/orange2ai/youtube-subtitle-translator" target="_blank" rel="noopener noreferrer">YouTube Subtitle Translator</a>
           <a data-external-link href="https://github.com/garywill/multi-subs-yt" target="_blank" rel="noopener noreferrer">multi-subs-yt</a>
           <a data-external-link href="https://github.com/wangruofeng/youtube-live-translate" target="_blank" rel="noopener noreferrer">youtube-live-translate</a>
+          <a data-external-link href="https://github.com/reza-nzri" target="_blank" rel="noopener noreferrer">yt-dual-sub<small data-i18n="referenceAuthor">作者的 GitHub</small></a>
         </div>
+        <details class="reference-deps">
+          <summary data-i18n="referenceDeps">套件內的翻譯元件</summary>
+          <div class="reference-grid">
+            <a data-external-link href="https://github.com/browsermt/bergamot-translator" target="_blank" rel="noopener noreferrer">Bergamot Translator</a>
+            <a data-external-link href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noopener noreferrer">WebLLM</a>
+            <a data-external-link href="https://github.com/mlc-ai/binary-mlc-llm-libs" target="_blank" rel="noopener noreferrer">MLC WebGPU WASM</a>
+          </div>
+        </details>
       </section>
 
       <section class="section card">

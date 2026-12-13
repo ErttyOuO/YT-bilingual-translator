@@ -165,8 +165,6 @@ autoFailover: '免費來源失敗時自動切換備援',
       projectInfoSection: '專案資訊',
       projectGithub: '本專案 GitHub',
       assistedBy: 'ErttyOuO 協助製作',
-      openSourceReferences: '參考與學習的開源專案',
-      referenceHelp: '本專案重寫實作，沒有直接複製 GPL 專案程式碼；以下專案作為字幕架構、預取、備援與互動學習設計參考。',
       displaySection: '顯示',
       showOriginal: '顯示原文',
       showTranslation: '顯示翻譯',
@@ -436,8 +434,6 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
       projectInfoSection: 'Project information',
       projectGithub: 'Project GitHub',
       assistedBy: 'Created with help from ErttyOuO',
-      openSourceReferences: 'Open-source references',
-      referenceHelp: 'This extension is reimplemented independently. The projects below were studied as references for subtitle architecture, prefetching, fallback providers, and interactive learning design.',
       displaySection: 'Display',
       showOriginal: 'Show original',
       showTranslation: 'Show translation',
@@ -612,7 +608,7 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
     err_BERGAMOT_MODEL_CLEAR_FAILED: "无法删除本机模型，请稍后再试。",
     bergamotNeedsPermission: "请在翻译设置中按“允许下载模型”，并接受浏览器的权限提示。",
     providerPermissionDenied: "设置已保存，但未获得此翻译来源需要的网站权限，翻译会失败。",
-    appTitle: 'YouTube 双语字幕', appSubtitle: '可拖拽字幕 + 90～150秒自适应批量预载 + Google/Microsoft 免费备用 + 英英/目标语言单词卡 + 单词示意图', uiLanguageSection: '界面语言', uiLanguage: '插件显示语言', uiLanguageHelp: '只会改变插件界面文字；不会改变字幕翻译目标语言。', providerSection: '翻译来源', translationProvider: '翻译方式', autoFailover: '免费来源失败时自动切换备用', batchTranslationEnabled: '预取字幕时合并成批量翻译，降低请求数', batchSize: '每批句数', batch3: '3句：最高稳定', batch5: '5句：保守', batch8: '8句：推荐', batch12: '12句：高效率', batch16: '16句：最低请求（Gemini／原生 Batch 更适合）', batchHelp: '只影响后方字幕预取；1x约预载90秒，加速播放时自动延伸，最多约150秒。8句为推荐；12／16句在Gemini或原生Batch API最有效，免费分隔型来源会自动安全拆成最多8句并验证编号。', captionLanguage: '字幕语言', twitchLiveEnabled: 'Twitch Live 双语字幕', twitchLiveEnabledHelp: '使用 Twitch Live 原生 CC 显示双语字幕，也可从播放器 CC 旁的按钮切换。', twitchPlayerToggleOnTitle: 'Twitch 双语字幕已开启：点击关闭', twitchPlayerToggleOffTitle: 'Twitch 双语字幕已关闭：点击开启', displaySection: '显示', showOriginal: '显示原文', showTranslation: '显示翻译', hideNativeCaptions: '开启双语字幕时自动隐藏 YouTube 原字幕', requireNativeCaptions: '只在 YouTube CC 字幕开启时显示插件字幕', autoEnableNativeCaptions: '开启插件字幕时自动开启 YouTube CC', stableAutoCaptions: '自动字幕稳定分段', mergeManualCaptions: '手动字幕合并成完整句子再翻译', clearTranslationCache: '清除翻译缓存', statusCacheCleared: '已清除翻译缓存。', transcriptFirstMode: '优先使用完整字幕资料，不依赖画面字幕跳字', interactiveSection: '互动式字幕', positionSection: '字幕位置', vocabSection: '单词本', exportJson: '导出 JSON', clear: '清空', save: '应用设置', reset: '重设', vocabEmpty: '尚未加入单词。到 YouTube 字幕上点单词即可加入。', statusSaved: '已应用设置。', statusReset: '已重设。', dragHandleTitle: '拖拽字幕卡任意位置，可移出视频区域；双击右上角按钮可重设本视频位置', projectInfoSection: '项目信息', projectGithub: '本项目 GitHub', assistedBy: 'ErttyOuO 协助制作', openSourceReferences: '参考与学习的开源项目', referenceHelp: '本项目为重写实现，没有直接复制 GPL 项目代码；以下项目作为字幕架构、预取、备用来源与互动学习设计参考。', wordTitle: '点击查看英英 + 目标语言解释', playerToggleOnTitle: '双语字幕已开启：点击关闭，并显示 YouTube 原字幕', playerToggleOffTitle: '双语字幕已关闭：点击开启，并隐藏 YouTube 原字幕', statusTranslating: '翻译中…', lookupLoading: '查询英英 / 英中解释中…', wordImageCaption: '单词示意图', labelDefinitionZh: '定义中文', labelExampleZh: '目標語言例句', addVocab: '＋ 加入单词本', playAudio: '播放发音', addingVocab: '加入中…', vocabAdded: '已加入单词本，目前 {count} 个单词。', vocabAddFailed: '加入失败：{error}'
+    appTitle: 'YouTube 双语字幕', appSubtitle: '可拖拽字幕 + 90～150秒自适应批量预载 + Google/Microsoft 免费备用 + 英英/目标语言单词卡 + 单词示意图', uiLanguageSection: '界面语言', uiLanguage: '插件显示语言', uiLanguageHelp: '只会改变插件界面文字；不会改变字幕翻译目标语言。', providerSection: '翻译来源', translationProvider: '翻译方式', autoFailover: '免费来源失败时自动切换备用', batchTranslationEnabled: '预取字幕时合并成批量翻译，降低请求数', batchSize: '每批句数', batch3: '3句：最高稳定', batch5: '5句：保守', batch8: '8句：推荐', batch12: '12句：高效率', batch16: '16句：最低请求（Gemini／原生 Batch 更适合）', batchHelp: '只影响后方字幕预取；1x约预载90秒，加速播放时自动延伸，最多约150秒。8句为推荐；12／16句在Gemini或原生Batch API最有效，免费分隔型来源会自动安全拆成最多8句并验证编号。', captionLanguage: '字幕语言', twitchLiveEnabled: 'Twitch Live 双语字幕', twitchLiveEnabledHelp: '使用 Twitch Live 原生 CC 显示双语字幕，也可从播放器 CC 旁的按钮切换。', twitchPlayerToggleOnTitle: 'Twitch 双语字幕已开启：点击关闭', twitchPlayerToggleOffTitle: 'Twitch 双语字幕已关闭：点击开启', displaySection: '显示', showOriginal: '显示原文', showTranslation: '显示翻译', hideNativeCaptions: '开启双语字幕时自动隐藏 YouTube 原字幕', requireNativeCaptions: '只在 YouTube CC 字幕开启时显示插件字幕', autoEnableNativeCaptions: '开启插件字幕时自动开启 YouTube CC', stableAutoCaptions: '自动字幕稳定分段', mergeManualCaptions: '手动字幕合并成完整句子再翻译', clearTranslationCache: '清除翻译缓存', statusCacheCleared: '已清除翻译缓存。', transcriptFirstMode: '优先使用完整字幕资料，不依赖画面字幕跳字', interactiveSection: '互动式字幕', positionSection: '字幕位置', vocabSection: '单词本', exportJson: '导出 JSON', clear: '清空', save: '应用设置', reset: '重设', vocabEmpty: '尚未加入单词。到 YouTube 字幕上点单词即可加入。', statusSaved: '已应用设置。', statusReset: '已重设。', dragHandleTitle: '拖拽字幕卡任意位置，可移出视频区域；双击右上角按钮可重设本视频位置', projectInfoSection: '项目信息', projectGithub: '本项目 GitHub', assistedBy: 'ErttyOuO 协助制作', wordTitle: '点击查看英英 + 目标语言解释', playerToggleOnTitle: '双语字幕已开启：点击关闭，并显示 YouTube 原字幕', playerToggleOffTitle: '双语字幕已关闭：点击开启，并隐藏 YouTube 原字幕', statusTranslating: '翻译中…', lookupLoading: '查询英英 / 英中解释中…', wordImageCaption: '单词示意图', labelDefinitionZh: '定义中文', labelExampleZh: '目標語言例句', addVocab: '＋ 加入单词本', playAudio: '播放发音', addingVocab: '加入中…', vocabAdded: '已加入单词本，目前 {count} 个单词。', vocabAddFailed: '加入失败：{error}'
   });
 
   const niconicoLabels = {
@@ -651,7 +647,67 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
     Object.assign(MESSAGES[lang], { youtubeEnabled, switchTitle, globalSwitchOff });
   }
 
+  const projectCredits = {
+    'zh-TW': ['參考專案與致謝', '本機 AI 字幕的語音辨識、翻譯流程與模型選擇參考了這個專案。', '字幕顯示、預取、翻譯備援與單字學習的設計參考', '作者的 GitHub', '套件內的翻譯元件'],
+    'en': ['Projects and credits', 'This project inspired the speech recognition and translation workflow and model choices for local AI captions.', 'Design references for captions, prefetching, translation fallback and vocabulary learning', 'Author on GitHub', 'Bundled translation components'],
+    'zh-CN': ['参考项目与致谢', '本地 AI 字幕的语音识别、翻译流程及模型选择参考了这个项目。', '字幕显示、预取、翻译备用方案与单词学习的设计参考', '作者的 GitHub', '内置翻译组件'],
+    'ja': ['参考プロジェクトと謝辞', 'ローカル AI 字幕の音声認識と翻訳の流れ、モデル選定の参考にしました。', '字幕表示、先読み、代替翻訳、単語学習の設計で参考にしたプロジェクト', '作者の GitHub', '同梱の翻訳コンポーネント'],
+    'ko': ['참고 프로젝트 및 감사의 말', '로컬 AI 자막의 음성 인식과 번역 과정, 모델 선택에 참고한 프로젝트입니다.', '자막 표시, 미리 불러오기, 대체 번역 및 단어 학습 설계에 참고한 프로젝트', '개발자 GitHub', '내장 번역 구성 요소'],
+    'es': ['Proyectos y agradecimientos', 'Este proyecto inspiró el reconocimiento de voz, la traducción y la selección de modelos para los subtítulos con IA local.', 'Referencias para subtítulos, precarga, traducción alternativa y aprendizaje de vocabulario', 'Autor en GitHub', 'Componentes de traducción incluidos']
+  };
+  for (const [lang, [openSourceReferences, voiceCredit, referenceHelp, referenceAuthor, referenceDeps]] of Object.entries(projectCredits)) {
+    Object.assign(MESSAGES[lang], { openSourceReferences, voiceCredit, referenceHelp, referenceAuthor, referenceDeps });
+  }
+
+  const modelLabels = {
+    'zh-TW': ['CC 只有音樂標記，點選 AI 辨識人聲', '首次使用請下載並執行 Windows AI 安裝程式，完成後再按 AI。', '模型儲存與移除', 'Firefox 管理 Bergamot 和 Qwen。移除外掛時預設一併清除。清除翻譯快取不會刪除模型。', '刪除兩種瀏覽器模型', '只刪除 Bergamot 和 Qwen，保留設定和單字本。下次使用須重新下載。', '取消', '確認刪除', '安裝程式可完整移除 Windows 元件。移除外掛後，本機檔案仍會保留。', '已清除兩種瀏覽器模型。', '{names} 未清除，請等下載或翻譯結束後重試。'],
+    'zh-CN': ['CC 只有音乐标记，点击 AI 识别人声', '首次使用请下载并运行 Windows AI 安装程序，完成后再点 AI。', '模型存储与移除', 'Firefox 默认会在移除扩展时清除 Bergamot 和 Qwen。清除翻译缓存不会删除模型。', '删除两种浏览器模型', '仅删除 Bergamot 和 Qwen，保留设置和单词本。下次使用需重新下载。', '取消', '确认删除', '使用安装程序完整移除 Windows 组件。移除扩展后本地文件仍会保留。', '已删除两种浏览器模型。', '{names} 未清除，请在下载或翻译完成后重试。'],
+    en: ['CC shows only music. Click AI to transcribe speech', 'Download and run the Windows AI installer, then click AI again.', 'Model storage and removal', 'Firefox normally removes Bergamot and Qwen on uninstall. Clearing the translation cache keeps both models.', 'Delete both browser models', 'Delete Bergamot and Qwen only. Settings and vocabulary stay. Using the models again requires a download.', 'Cancel', 'Delete models', 'Run the installer to remove Windows components. Removing the extension keeps local files.', 'Both browser models cleared.', 'Could not clear {names}. Retry after downloads and translations finish.'],
+    ja: ['CC は音楽記号のみです。AI で音声を認識', 'Windows AI をインストールしてから、もう一度 AI を押してください。', 'モデルの保存と削除', '通常、Firefox は拡張機能の削除時に Bergamot と Qwen を削除します。翻訳キャッシュの消去ではモデルは残ります。', 'ブラウザーの両モデルを削除', 'Bergamot と Qwen のみ削除します。設定と単語帳は残ります。次回は再ダウンロードが必要です。', 'キャンセル', '削除する', '拡張機能を削除しても残るため、インストーラーで Windows コンポーネントを削除してください。', '両モデルを削除しました。', '{names} を削除できません。ダウンロードや翻訳の完了後に再試行してください。'],
+    ko: ['음악 표시만 있습니다. AI로 음성 인식', 'Windows AI를 설치하고 AI를 다시 누르세요.', '모델 저장 및 삭제', 'Firefox는 기본적으로 확장 기능 제거 시 Bergamot과 Qwen을 삭제합니다. 번역 캐시를 지워도 모델은 남습니다.', '브라우저 모델 두 개 삭제', 'Bergamot과 Qwen만 삭제합니다. 설정과 단어장은 유지되며 다시 사용하려면 다운로드가 필요합니다.', '취소', '삭제 확인', '확장 기능을 삭제해도 파일이 남습니다. 설치 프로그램에서 Windows 구성 요소를 제거하세요.', '브라우저 모델을 삭제했습니다.', '{names} 삭제 실패. 다운로드나 번역 완료 후 다시 시도하세요.'],
+    es: ['CC solo indica música. Pulsa IA para transcribir la voz', 'Descarga e instala la IA para Windows y vuelve a pulsar IA.', 'Almacenamiento de modelos', 'Firefox normalmente elimina Bergamot y Qwen al desinstalar la extensión. Borrar la caché de traducción conserva los modelos.', 'Eliminar ambos modelos del navegador', 'Solo se borrarán Bergamot y Qwen. Se conservan los ajustes y el vocabulario. Tendrás que volver a descargar los modelos.', 'Cancelar', 'Eliminar modelos', 'Usa el instalador para quitar los componentes de Windows. Desinstalar la extensión conserva los archivos.', 'Se eliminaron ambos modelos.', 'No se pudo eliminar {names}. Espera a que terminen las descargas y traducciones.']
+  };
+  const modelKeys = ['voiceMusic', 'voiceHint', 'modelStorage', 'browserModels', 'clearBrowserModels',
+    'modelWarning', 'modelCancel', 'modelConfirm', 'voiceUninstall', 'modelCleared', 'modelFailed'];
+  for (const [lang, labels] of Object.entries(modelLabels)) {
+    modelKeys.forEach((key, i) => { MESSAGES[lang][key] = labels[i]; });
+  }
+
+  const voiceLabels = {
+    'zh-TW': ['使用 AI 語音字幕', '沒有 CC，點選啟用本機 AI 字幕', '停止 AI 辨識並回到原字幕模式', '正在載入模型，可再按一次停止。', 'AI 字幕已開啟，請播放影片', '無法連接本機 AI。請執行安裝程式安裝或修復。', '無法擷取影片音訊，請播放後重試', '未偵測到聲音，請確認影片有聲音且允許擷取', 'AI 辨識失敗，請檢查模型與 GPU 可用記憶體', '此翻譯語言尚未支援，請切換目標語言'],
+    'zh-CN': ['改用本地 AI 识别视频声音', '没有 CC，点击启用本地 AI 字幕', '关闭 AI 并返回原字幕模式', '正在加载模型，再点一次可停止。', 'AI 字幕已开启，请播放视频', '本地 AI 未连接，请运行安装程序安装或修复。', '无法获取音频，请播放后重试', '未检测到声音，请确认视频允许获取音频', 'AI 识别失败，请检查模型和显存', '请切换到支持的目标语言'],
+    en: ['Switch to local AI speech recognition', 'No CC available. Start local AI captions', 'Stop AI and return to previous captions', 'Loading models. Click again to stop.', 'AI captions ready. Play the video', 'Local AI is unavailable. Run the installer to install or repair it.', 'Cannot capture audio. Play the video and retry', 'No audio detected. Check playback and capture permissions', 'AI failed. Check models and GPU memory', 'Choose a supported target language'],
+    ja: ['ローカル AI 音声認識に切り替える', 'CC なし。ローカル AI 字幕を開始', 'AI を停止して元の字幕に戻す', '読み込み中。再クリックで停止します。', 'AI 字幕の準備完了。再生してください', '接続できません。インストーラーでインストールまたは修復してください。', '音声を取得できません。再生後に再試行してください', '音声が検出されません', 'モデルと GPU メモリを確認してください', '対応する翻訳先を選んでください'],
+    ko: ['로컬 AI 음성 인식 사용', 'CC 없음. 로컬 AI 자막 시작', 'AI 중지 및 기존 자막 복원', '로드 중입니다. 다시 누르면 중지됩니다.', 'AI 자막 준비 완료. 재생하세요', '설치 프로그램에서 설치 또는 복구하세요.', '오디오를 캡처할 수 없습니다', '소리가 감지되지 않습니다', '모델과 GPU 메모리를 확인하세요', '지원되는 대상 언어를 선택하세요'],
+    es: ['Usar reconocimiento de voz local', 'Sin CC. Activar subtítulos locales con IA', 'Detener IA y restaurar subtítulos', 'Cargando modelos. Pulsa de nuevo para detener.', 'IA lista. Reproduce el vídeo', 'IA local no disponible. Ejecuta el instalador para instalar o reparar.', 'No se puede capturar el audio', 'No se detecta sonido', 'Comprueba los modelos y la memoria de la GPU', 'Elige un idioma de destino compatible']
+  };
+  for (const [lang, labels] of Object.entries(voiceLabels)) {
+    ['Start', 'Missing', 'Stop', 'Loading', 'Ready', 'Offline', 'Audio', 'Quiet', 'Failed', 'Language']
+      .forEach((key, index) => { MESSAGES[lang]['voice' + key] = labels[index]; });
+  }
+
+  globalThis.YTBBI_VOICE_SETUP = 'https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe';
+  const setupLabels = {
+    "zh-TW": ["Windows AI 安裝程式", "開啟安裝資料夾", "下載安裝程式", "已安裝 · 按 AI 開始辨識，停止後會釋放資源。", "正在辨識影片人聲", "關閉", "選用 · Windows AI 語音字幕"],
+    "zh-CN": ["Windows AI 安装程序", "打开安装目录", "下载安装程序", "已安装 · 点 AI 开始识别，停止后会释放资源。", "正在识别视频语音", "关闭", "可选 · Windows AI 语音字幕"],
+    "en": ["Windows AI installer", "Open install folder", "Download installer", "Installed · Click AI to start. Stopping frees memory.", "Transcribing video audio", "Close", "Optional · Windows AI captions"],
+    "ja": ["Windows AI インストーラー", "フォルダーを開く", "ダウンロード", "インストール済み。AI で開始し、停止時にメモリを解放します。", "音声認識中", "閉じる", "オプション · Windows AI 字幕"],
+    "ko": ["Windows AI 설치 프로그램", "설치 폴더 열기", "다운로드", "설치됨. AI를 누르면 시작하고 중지하면 메모리를 해제합니다.", "음성 인식 중", "닫기", "선택 사항 · Windows AI 자막"],
+    "es": ["Instalador de IA para Windows", "Abrir carpeta", "Descargar instalador", "Instalado. Pulsa IA para iniciar. Al detener se libera memoria.", "Transcribiendo audio", "Cerrar", "Opcional · Subtítulos de IA para Windows"]
+  };
+  for (const [lang, labels] of Object.entries(setupLabels)) {
+    ["voiceInstaller", "voiceFolder", "voiceDownload", "voiceInstalled", "voiceRunning", "voiceDismiss", "voiceOptional"].forEach((key, i) => { MESSAGES[lang][key] = labels[i]; });
+  }
+
   const FALLBACK = 'zh-TW';
+  for (const [lang, [voiceTab, voiceHeading, voicePrivacy]] of Object.entries({
+    'zh-TW':['AI 字幕','在播放器顯示 AI 辨識按鈕','點擊 AI 才開始本機辨識。關閉開關會停止該平台的辨識。Twitch 支援直播頻道。'],
+    'zh-CN':['AI 字幕','在播放器显示 AI 识别按钮','点击 AI 才开始本地识别。关闭开关会停止该平台的识别。Twitch 支持直播频道。'],
+    en:['AI captions','Show the AI button in the player','Click AI to start local captions. Switching off stops recognition on that site. Twitch live channels only.'],
+    es:['IA','Mostrar IA en el reproductor','Pulsa IA para iniciar. Desactivar detiene el reconocimiento local. Solo directos en Twitch.'],
+    ja:['AI 字幕','プレーヤーに AI ボタンを表示','AI を押すと端末で認識開始。オフで停止します。Twitch はライブ配信のみ。'],
+    ko:['AI 자막','플레이어에 AI 버튼 표시','AI를 누르면 로컬 인식이 시작됩니다. 끄면 중지됩니다. Twitch 라이브만 지원합니다.']
+  })) Object.assign(MESSAGES[lang],{voiceTab,voiceHeading,voicePrivacy});
   const getDict = (lang) => MESSAGES[lang] || MESSAGES[FALLBACK];
   const format = (template, vars) => String(template || '').replace(/\{(\w+)\}/g, (_, key) => vars && vars[key] != null ? String(vars[key]) : '');
 

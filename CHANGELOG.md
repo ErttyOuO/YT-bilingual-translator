@@ -1,5 +1,28 @@
 # 更新紀錄
 
+## v0.64.0（原始碼測試版）
+
+- Windows AI 圖形安裝程式新增 Lite、Lite Boost、硬體推薦、切換前驗證及完整移除。
+- 新增「AI 字幕」分頁，YouTube 與 Twitch 直播可各自顯示按鈕，預設關閉。
+- [操作、測試及限制](docs/releases/v0.64.0.md)
+
+## v0.63.0 - 2026-12-13（原始碼測試版）
+
+[功能圖解與驗證範圍](docs/releases/v0.63.0.md)
+
+- 播放器與快速操作共用 AI 字幕圖示，載入與收音狀態分別用琥珀色和綠色底線表示。
+- YouTube 一般觀看頁新增手動 AI 字幕來源。無 CC 時改顯示 AI 字幕圖示，已有 CC 時可手動切換。
+- 新增 [Windows AI 圖形安裝程式](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe)，提供硬體及空間檢查、下載進度、推論驗證與完整移除。播放器提供首次安裝引導，外掛可直接開啟安裝資料夾。
+- Windows 首次安裝後，點 AI 即可啟動本機推論，最後一個分頁停用後自動退出。既有安裝可執行 `voice/enable.cmd` 註冊。
+- 新增 Windows 本機服務，使用 Cohere Nano 辨識影片音訊，透過 PLaMo 0.8B 翻譯。切換影片或中斷時回復原本的字幕模式。
+- 重新整理 README 與進階頁的參考專案，分列設計來源、隨附元件與另行下載的模型。詳細設定移至[字幕與翻譯使用指南](docs/USAGE.zh-TW.md)。
+- CC 只有音樂標記時提示手動切換，在一般頁新增 AI 語音辨識按鈕，並在辨識期間保持背景連線。
+- 進階頁可一次清除 Bergamot 與 Qwen，Windows 語音環境另附移除工具。
+
+## v0.62.14 - 2026-12-12
+
+- 修正 Twitch 字幕等待期間切換語言或重新啟用後漏顯字幕的問題，改善窄面板。
+
 ## v0.62.13 - 2026-12-05
 
 - YouTube 英文字幕選擇繁體中文時，會辨識句內的日文和西班牙文片段，依該片段的語言補譯。

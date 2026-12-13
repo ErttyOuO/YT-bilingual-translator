@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "YT Bilingual Translator",
-  "version": "0.62.13",
+  "version": "0.64.0",
   "description": "Bilingual subtitles for YouTube and Twitch Live, plus Niconico comment translation.",
   "icons": {
     "48": "icons/brand-cc-48.png",
@@ -11,6 +11,7 @@
   "permissions": [
     "storage",
     "tabs",
+    "nativeMessaging",
     "*://*.youtube.com/*",
     "https://www.nicovideo.jp/*",
     "https://*.nvcomment.nicovideo.jp/*",
@@ -60,6 +61,7 @@
       "js": [
         "lang-codes.js",
         "i18n.js",
+        "voice.js",
         "content.js"
       ],
       "css": [
@@ -73,6 +75,7 @@
       ],
       "js": [
         "i18n.js",
+        "voice.js",
         "twitch-content.js"
       ],
       "css": [
@@ -112,12 +115,14 @@
       "lang-codes.js",
       "bergamot-engine.js",
       "qwen-engine.js",
+      "voice-background.js",
       "background.js"
     ],
     "persistent": false
   },
   "web_accessible_resources": [
     "page-bridge.js",
+    "icons/ai-caption.svg",
     "icons/brand-cc-48.png"
   ],
   "homepage_url": "https://github.com/ErttyOuO/YT-bilingual-translator"

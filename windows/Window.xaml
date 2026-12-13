@@ -1,0 +1,81 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="YT Bilingual Translator  ·  Windows AI" Width="588" SizeToContent="Height" ResizeMode="CanMinimize"
+ WindowStartupLocation="CenterScreen" Background="#F5F7F6" Foreground="#132721" FontFamily="Segoe UI, Microsoft JhengHei UI" FontSize="14" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#E6EEE9"/><Setter Property="Foreground" Value="#183A31"/>
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="17,10"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="10">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".82"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".48"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Border" x:Key="card"><Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="20,16"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
+  <Style TargetType="TextBlock" x:Key="sub"><Setter Property="Foreground" Value="#526A60"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+ <StackPanel Margin="22,20,22,22">
+  <DockPanel Margin="2,0,2,18">
+   <Image Name="Logo" Width="48" Height="48" Margin="0,0,12,0"/>
+   <Border DockPanel.Dock="Right" Background="#DFEFE6" CornerRadius="14" VerticalAlignment="Center" Padding="12,5"><TextBlock Name="Badge" Foreground="#126141" FontWeight="SemiBold" FontSize="13">檢查中</TextBlock></Border>
+   <StackPanel><TextBlock FontSize="21" FontWeight="Bold">本機 AI 語音字幕</TextBlock><TextBlock Style="{StaticResource sub}" Margin="0,3,0,0">YT Bilingual Translator   /   Windows</TextBlock></StackPanel>
+  </DockPanel>
+  <Border Style="{StaticResource card}">
+   <StackPanel>
+    <TextBlock FontWeight="Bold" FontSize="15" Margin="0,0,0,10">裝置檢查</TextBlock>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="94"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <TextBlock Style="{StaticResource sub}">作業系統</TextBlock><TextBlock Grid.Column="1" Name="SystemInfo"/>
+     <TextBlock Style="{StaticResource sub}" Grid.Row="1" Margin="0,9,0,0">顯示卡</TextBlock><TextBlock Grid.Column="1" Grid.Row="1" Name="Gpu" TextWrapping="Wrap" Margin="0,9,0,0"/>
+     <TextBlock Style="{StaticResource sub}" Grid.Row="2" Margin="0,9,0,0">磁碟空間</TextBlock><TextBlock Grid.Column="1" Grid.Row="2" Name="Disk" TextWrapping="Wrap" Margin="0,9,0,0"/>
+    </Grid>
+   </StackPanel>
+  </Border>
+  <Border Style="{StaticResource card}">
+   <StackPanel>
+    <DockPanel><TextBlock DockPanel.Dock="Right" Name="Recommendation" Foreground="#15734E" FontWeight="SemiBold"/><TextBlock FontWeight="Bold" FontSize="15">選擇版本</TextBlock></DockPanel>
+    <UniformGrid Columns="2" Margin="0,12,0,8" Name="Choices" IsEnabled="False">
+     <Border Margin="0,0,5,0" Padding="12" Background="#F1F6F3" CornerRadius="10">
+      <RadioButton Name="Lite" GroupName="Version" Cursor="Hand"><StackPanel Margin="6,0,0,0">
+       <TextBlock FontWeight="Bold">Lite　·　CPU</TextBlock>
+       <TextBlock Style="{StaticResource sub}" Margin="0,4,0,0">約 1.22 GB　免獨立顯卡</TextBlock>
+      </StackPanel></RadioButton>
+     </Border>
+     <Border Margin="5,0,0,0" Padding="12" Background="#E5F3EB" CornerRadius="10">
+      <RadioButton Name="Boost" GroupName="Version" Cursor="Hand"><StackPanel Margin="6,0,0,0">
+       <TextBlock FontWeight="Bold">Lite Boost　·　NVIDIA</TextBlock>
+       <TextBlock Style="{StaticResource sub}" Margin="0,4,0,0">約 2.61 GB　GPU 翻譯</TextBlock>
+      </StackPanel></RadioButton>
+     </Border>
+    </UniformGrid>
+    <TextBlock Style="{StaticResource sub}">Cohere Nano 辨識 + PLaMo 0.8B 翻譯。音訊只在本機處理。</TextBlock>
+    <TextBlock Name="Location" Style="{StaticResource sub}" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+   </StackPanel>
+  </Border>
+  <Border CornerRadius="14" Background="#103C37" Padding="19,15" Margin="0,0,0,15">
+   <StackPanel>
+    <TextBlock Name="Phase" FontSize="15" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap"/>
+    <ProgressBar Name="Bar" Height="6" Margin="0,12,0,4" Visibility="Collapsed" Foreground="#6BE0A5" Background="#38645E" BorderThickness="0"/>
+    <TextBlock Name="Detail" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#D0E9DE" FontSize="13"/>
+   </StackPanel>
+  </Border>
+  <Grid>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+    <Button Name="Delete" Background="#F9E8E5" Foreground="#992D22" Visibility="Collapsed">完整移除</Button>
+    <Button Name="Folder" Margin="8,0,0,0" Visibility="Collapsed">開啟資料夾</Button>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <Button Name="Exit" Margin="0,0,8,0">關閉</Button>
+    <Button Name="Start" Background="#15734E" Foreground="White" IsEnabled="False">開始安裝</Button>
+   </StackPanel>
+  </Grid>
+ </StackPanel>
+ </ScrollViewer>
+</Window>

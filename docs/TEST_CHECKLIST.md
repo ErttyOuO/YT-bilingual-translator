@@ -1,3 +1,7 @@
+# 測試紀錄
+
+[目前版本 v0.63.0 的測試範圍與重現步驟](releases/v0.63.0.md) · [更新紀錄](../CHANGELOG.md)
+
 ## v0.53.0 翻譯回歸
 
 自動檢查：`node tests/translation-regression.cjs`。使用模擬字幕、時鐘與網路，驗證排隊／本文 timeout、預取去重與優先處理、批次逐句回傳、有限次重試、快取語意、跳轉、字幕軌及設定變更。此檢查不呼叫真實 Gemini，也不代表以下人工項目已通過。
@@ -250,3 +254,21 @@ Windows 上的 Firefox 161 可在 YouTube 播放測試影片，其中一次持�
 - Windows Firefox 以 1.5× 播放受控時間軸，使用真實自動免費翻譯端點。英語字幕軌選繁體中文，實測「追跡を防ぐ」顯示為「防止追蹤」、「borrar el historial」顯示為「清除歷史記錄」。同一句包含兩種外語時也能補譯，並保留 Chrome、GFW、API。
 - 「la configuración de privacidad」顯示為「隱私設定」，「保存してください」顯示為「請保存」。英文中夾簡體中文的「隐私保护」仍能轉成繁中。
 - 79／79 項翻譯回歸與 Niconico 專項通過。回歸包含逐句補譯失敗時保留原片段、新版譯文快取及一般英文文段的篩選。
+
+
+## Windows AI 安裝與辨識
+
+- 執行 `python tools/build-xpi.py` 及 `python tests/windows-installer.py`，核對下載路徑、EXE、內嵌資源和 XPI 分離，另以舊版下載器測試模擬下載損毀與重試。
+- 在未安裝的 Windows Firefox 設定檔，檢查首次設定第 2 步、AI 字幕頁與播放器 AI 三處下載位置。關閉提示後，原本 CC 仍可用。
+- 在獨立測試帳戶檢查硬體、空間、下載與驗證步驟。下載中取消、關閉視窗，確認子程序退出。再次開啟確認先前版本仍可使用。
+- 完成後執行 `python tests/voice-firefox.py --real --manager` 確認安裝狀態。加上 `--open-folder` 會開啟安裝目錄，核對後關閉。
+- 由兩個分頁啟動 AI，關閉其中一個仍可使用，最後一頁停止後無模型程序。再從安裝程式移除，核對專屬資料夾與 Firefox 主機登錄項目已清除。
+
+
+### v0.64.0 隔離安裝流程
+
+1. 在有支援的 NVIDIA GPU、Python、pywinauto 和 Win32 擴充套件的測試機建置 `./windows/build.ps1 -QA`。請先確認沒有同名 QA 主機或安裝目錄。
+2. 執行 `python -X utf8 tests/windows-gui.py --run-isolated` 會實際連線下載、建立專用的 .liteqa 登錄項目，然後只移除這份安裝。檢查 Lite → Boost → Lite、取消切換、兩種引擎的實際輸出，以及暫存目錄與登錄清除。加上 `--boost-first` 可改測 Boost → Lite → Boost。加上 `--firefox` 會在前兩次安裝後，分別執行兩種引擎的 Firefox 測試。
+3. 另在未支援 GPU 的電腦檢查預設 Lite 與 Boost 需求提示。使用乾淨測試帳戶驗證舊 PyTorch 版遷移，勿使用日常環境做移除測試。
+
+4. 從根目錄執行 `powershell.exe -NoProfile -Sta -File tests/windows-choices.ps1`，使用組件反射測試空間、相容條件與雜湊驗證，不會安裝模型。

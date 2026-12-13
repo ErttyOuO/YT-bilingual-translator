@@ -1,0 +1,96 @@
+{
+  "CohereLabs/cohere-transcribe-2.0-nano": {
+    "revision": "bb5db01cc62986c11ea68c7e141ca95a262cc35b",
+    "files": {
+      "alignment_tokenizer/tokenizer.json": [
+        1639617,
+        "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587"
+      ],
+      "alignment_tokenizer/tokenizer_config.json": [
+        269,
+        "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68"
+      ],
+      "chat_template.jinja": [
+        1921,
+        "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c"
+      ],
+      "config.json": [
+        1936,
+        "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95"
+      ],
+      "tests/audio/en_us-1671__row_000110.wav": [
+        320684,
+        "5463a41f2bee3e2283d053153f07f411d9c81f6c80528781a53027400e180afb"
+      ],
+      "generation_config.json": [
+        250,
+        "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"
+      ],
+      "tests/audio/ja_jp-1744__row_000641.wav": [
+        320684,
+        "9c8102a292195b484d915d52adc708843777a27ed89f948431b396e401310004"
+      ],
+      "model.safetensors": [
+        912147414,
+        "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14"
+      ],
+      "processor_config.json": [
+        1187,
+        "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"
+      ],
+      "special_tokens_map.json": [
+        4086,
+        "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf"
+      ],
+      "tokenizer.json": [
+        1816684,
+        "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"
+      ],
+      "tokenizer_config.json": [
+        4238,
+        "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+      ]
+    }
+  },
+  "pfnet/plamo-3-translate-0.8b": {
+    "revision": "81cf269eda669a128657aae7337fe6518eda772a",
+    "files": {
+      "chat_template.jinja": [
+        5406,
+        "633ae24b5166d2c958d9b0a39523f2cc5bd6832752ec2ab0285793cab6415323"
+      ],
+      "config.json": [
+        1332,
+        "b825929ff52a9b94f911df21622cde1a2edf0a71c0710ab06b0dc60c83cacbd0"
+      ],
+      "generation_config.json": [
+        120,
+        "0410d30499cd9db0a83ecbd59a2811b1c4f63f7c9412126a43e8d2b96ec44a85"
+      ],
+      "model.safetensors": [
+        1780709128,
+        "7c9f0066d166c075bdbe83ada3d444e08bd7a6ee3f345f47a1f3c442aa6898c5"
+      ],
+      "modeling_plamo.py": [
+        45413,
+        "498ff5f52b565315325ffff29b6c5e628a55156a4df5cd2bacb48a9c8697f32b"
+      ],
+      "special_tokens_map.json": [
+        587,
+        "1004b03ad5c184693765d25d8d682e831727b43b84e321fc9dc14d9ef3d1466a"
+      ],
+      "tokenization_plamo.py": [
+        22389,
+        "68b769d516541603857ce9d2813e48193efe41abb64c1091311b973d491724d9"
+      ],
+      "tokenizer.jsonl": [
+        3526723,
+        "bdce9e430e65931b28c56de2054f52b4cf8ed59b322db125e016d724d06dbb0e"
+      ],
+      "tokenizer_config.json": [
+        1575,
+        "5468ed5c68b5cf4cf971bcb34be6bfbfd749fe30cc5bc65ace5835ae3bff65b3"
+      ]
+    }
+  }
+}

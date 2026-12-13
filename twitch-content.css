@@ -509,3 +509,90 @@ html.tbt-twitch-shorts-mode-disabled .tbt-twitch-overlay {
 
 /* Keep the extension toggle aligned with Twitch native player controls without capturing caption-source scans. */
 .tbt-twitch-player-toggle { flex: 0 0 var(--tbt-twitch-control-width, 38px) !important; cursor: pointer !important; }
+
+.ytp-button.ytbbi-voice {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  vertical-align: top;
+  width: 34px !important;
+  min-width: 34px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  margin: 0 1px !important;
+  border: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+button.ytp-button.ytbbi-voice::before,
+button.ytp-button.ytbbi-voice::after { display: none !important; }
+.ytbbi-voice > .ytbbi-voice-badge {
+  background: url("icons/ai-caption.svg") center / 28px 28px no-repeat;
+  pointer-events: none;
+}
+.ytbbi-voice:is(:hover, :focus-visible) > .ytbbi-voice-badge {
+  background-color: rgba(255,255,255,.12);
+  transform: translateY(-1px);
+}
+.ytp-button.ytbbi-voice:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.ytbbi-voice.ytbbi-voice-suggest > .ytbbi-voice-badge { filter: hue-rotate(48deg) drop-shadow(0 0 3px #66d9ff77); }
+.ytbbi-voice[aria-pressed="true"] > .ytbbi-voice-badge { filter: drop-shadow(0 0 4px #39e7a170); }
+.ytbbi-voice[aria-pressed="true"] > .ytbbi-voice-badge::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: #73f7c4;
+}
+.ytbbi-voice[aria-busy="true"] > .ytbbi-voice-badge::after { background: #ffcd78; }
+@media (prefers-reduced-motion: no-preference) {
+  .ytbbi-voice[aria-busy="true"] > .ytbbi-voice-badge { animation: ytbbi-breathe .85s ease-in-out infinite alternate; }
+  @keyframes ytbbi-breathe { to { opacity: .55; } }
+}
+.ytbbi-voice-notice {
+  position: absolute;
+  z-index: 2147483646;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(14 18 24 / 94%);
+  color: white;
+  font: 500 15px/1.5 system-ui, sans-serif;
+  padding: 9px 15px;
+  border-radius: 10px;
+  width: max-content;
+  max-width: 80%;
+  pointer-events: none;
+}
+
+.ytbbi-voice-notice.ytbbi-voice-setup {
+  pointer-events: auto;
+  background: #103c38;
+  padding: 16px 18px;
+  box-shadow: 0 6px 24px #0003;
+  max-width: min(80%, 420px);
+  white-space: normal;
+}
+.ytbbi-voice-setup > div { display: flex; flex-wrap: wrap; }
+.ytbbi-voice-setup a, .ytbbi-voice-setup button {
+  width: auto;
+  height: auto;
+  white-space: nowrap;
+  display: inline-block;
+  cursor: pointer;
+  font: 600 14px/1.4 system-ui, sans-serif;
+  text-decoration: none;
+  background: #dcf9e9;
+  color: #103c38;
+  border-radius: 8px;
+  padding: 7px 12px;
+  margin: 10px 8px 0 0;
+  border: none;
+}
+
+.ytbbi-voice-setup button { color:white; background:#ffffff21 }
+button.ytp-button.ytbbi-voice {height:30px!important;min-width:30px!important;width:30px!important;align-self:center;flex:none}
+.ytbbi-voice > .ytbbi-voice-badge {display:flex;align-items:center;justify-content:center;position:relative;width:28px;height:28px;background-size:24px;border-radius:5px}

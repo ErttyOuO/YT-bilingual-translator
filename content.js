@@ -7,7 +7,7 @@
 
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
-    youtubeEnabled: true,
+    youtubeEnabled: true, youtubeVoice: false,
     uiLanguage: 'zh-TW',
     targetLang: 'zh-TW',
     showOriginal: true,
@@ -442,15 +442,42 @@
 
   const isYouTubeBilingualEnabled = () => !!state.settings.enabled && state.settings.youtubeEnabled !== false;
 
+  const voice = globalThis.createYtbbiVoice?.({
+    player: () => findPlayer(), video: () => getVideoElement(), id: () => getVideoId(), t,
+    available: () => state.settings.youtubeVoice && state.settings.enabled && isWatchPage() && !/Android/i.test(navigator.userAgent),
+    source: () => state.settings.sourceLang, target: () => state.settings.targetLang,
+    missing: () => {
+      const response = state.pagePlayerResponse;
+      const cc = findPlayer()?.querySelector('.ytp-subtitles-button');
+      if (response?.videoDetails?.videoId === getVideoId()) {
+        if (response.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length) return false;
+        return response.playabilityStatus?.status === 'OK' || !cc || cc.disabled || cc.getAttribute('aria-disabled') === 'true' || cc.hidden || cc.style.display === 'none';
+      }
+      return !!cc && (cc.disabled || cc.getAttribute('aria-disabled') === 'true');
+    },
+    reset: () => {
+      finishSubtitleWait(true);
+      applySettingsToDom();
+      updatePlayerToggleState();
+      if (voice.active) resetTranscriptState({ stopActive: true });
+      else {
+        clearCaptionDisplayState(true);
+        scheduleCaptionRead();
+      }
+    },
+    clear: () => clearCaptionDisplayState(true),
+    render: ({ original, translation }) => showOverlay({ original, translation, fromVoice: true })
+  });
+
   const updatePlayerToggleState = () => {
     const button = state.playerToggleButton;
     if (!button || !button.isConnected) return;
-    const enabled = !!isYouTubeBilingualEnabled();
+    const enabled = !voice?.active && !!isYouTubeBilingualEnabled();
     button.classList.toggle('ytbbi-player-toggle-on', enabled);
     button.classList.toggle('ytbbi-player-toggle-off', !enabled);
     button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     button.disabled = !state.settings.enabled;
-    button.title = button.disabled ? t('globalSwitchOff') : t(enabled ? 'playerToggleOnTitle' : 'playerToggleOffTitle');
+    button.title = button.disabled ? t('globalSwitchOff') : voice?.active ? t('voiceStop') : t(enabled ? 'playerToggleOnTitle' : 'playerToggleOffTitle');
     button.setAttribute('aria-label', button.title);
   };
 
@@ -479,6 +506,7 @@
     '.ytbbi-overlay',
     '.ytbbi-popover',
     '.ytbbi-player-toggle',
+    '.ytbbi-voice',
     '.ytbbi-shorts-toggle-host'
   ].join(', ');
 
@@ -593,6 +621,7 @@
   };
 
   const maybeAutoEnableNativeCaptions = () => {
+    if (voice?.active) return false;
     if (!isSupportedVideoPage()) return false;
     if (!state.settings.autoEnableNativeCaptions) return false;
 
@@ -617,6 +646,7 @@
   };
 
   const shouldBlockOverlayBecauseNativeCaptionsOff = () => {
+    if (voice?.active) return true;
     if (!isSupportedVideoPage()) return true;
     const active = isNativeCaptionActive();
     observeNativeCaptionState(active);
@@ -711,6 +741,7 @@
   };
 
   const deactivateForUnsupportedPage = () => {
+    voice?.refresh(null);
     finishSubtitleWait(false);
     state.subtitlePlaybackStartedId = null;
     clearTimeout(state.textTimer);
@@ -803,12 +834,14 @@
     if (!isSupportedVideoPage()) {
       if (state.playerToggleButton?.isConnected) state.playerToggleButton.remove();
       state.playerToggleButton = null;
+      voice?.refresh(null);
       return null;
     }
     const host = findPlayerToggleHost();
     if (!host?.parent) {
       if (state.playerToggleButton?.isConnected) state.playerToggleButton.remove();
       state.playerToggleButton = null;
+      voice?.refresh(null);
       return null;
     }
 
@@ -831,6 +864,7 @@
       button.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
+        if (voice?.active) { voice.stop(); return; }
         toggleBilingualMode().catch((error) => console.warn(`[${EXT_NAME}] Toggle failed.`, error));
       }, true);
       state.playerToggleButton = button;
@@ -847,6 +881,7 @@
     }
 
     updatePlayerToggleState();
+    voice?.refresh(button);
     return button;
   };
 
@@ -992,7 +1027,7 @@
 
     document.documentElement.classList.toggle(
       'ytbbi-hide-native-captions',
-      !!isYouTubeBilingualEnabled() && isSupportedVideoPage()
+      (voice?.active || isYouTubeBilingualEnabled()) && isSupportedVideoPage()
     );
 
     document.documentElement.classList.toggle(
@@ -1054,7 +1089,8 @@
     container.appendChild(frag);
   };
 
-  const showOverlay = ({ original = '', translation = '', status = '' }) => {
+  const showOverlay = ({ original = '', translation = '', status = '', fromVoice = false }) => {
+    if (!!voice?.active !== fromVoice) return;
     const overlay = ensureOverlay();
     if (!overlay) return;
 
@@ -1107,7 +1143,7 @@
       (state.settings.showTranslation && translationText) ||
       statusText;
 
-    overlay.classList.toggle('ytbbi-visible', !!isYouTubeBilingualEnabled() && !!hasVisibleText);
+    overlay.classList.toggle('ytbbi-visible', (voice?.active || isYouTubeBilingualEnabled()) && !!hasVisibleText);
     scheduleOverlayGeometryUpdate();
   };
 
@@ -1719,6 +1755,7 @@
         const previousSelectedKey = getTrackSelectionKey(state.pageSelectedTrack);
         state.pageVideoId = normalizeText(message.videoId || message.playerResponse?.videoDetails?.videoId || '');
         state.pagePlayerResponse = message.playerResponse ? cloneJson(message.playerResponse) : null;
+        voice?.refresh(state.playerToggleButton);
         state.pageSelectedTrack = message.selectedTrack ? cloneJson(message.selectedTrack) : null;
         state.pageAudioTrack = message.audioTrack ? cloneJson(message.audioTrack) : null;
 
@@ -2947,7 +2984,7 @@
     }, immediate ? 0 : PREFETCH_DEBOUNCE_MS);
   };
 
-  const shouldWaitForSubtitles = (video) => video && state.settings.qwenWaitForSubtitles
+  const shouldWaitForSubtitles = (video) => !voice?.active && video && state.settings.qwenWaitForSubtitles
     && state.settings.translationProvider === 'qwen' && isYouTubeBilingualEnabled() && state.settings.showTranslation
     && (isWatchPage() || isEmbedPage()) && !video.ended && video.duration !== Infinity
     && !video.closest?.('.ad-showing, .ad-interrupting, ytd-watch-flexy[is-live]')
@@ -3241,6 +3278,7 @@
   };
 
   const handleCaptionChange = () => {
+    if (voice?.active) return;
     if (!isSupportedVideoPage()) {
       deactivateForUnsupportedPage();
       return;
@@ -3269,6 +3307,7 @@
     }
 
     const visibleCaptionText = getVisibleCaptionText();
+    voice?.noteCaption(visibleCaptionText);
     ensureTranscriptForCurrentVideo(visibleCaptionText || state.lastCaptionText || '').catch((error) => log('timedtext load failed', error));
 
     const transcriptTimelineReady =
@@ -3636,7 +3675,8 @@
 
       for (const mutation of mutations) {
         if (mutation.type === 'attributes') {
-          if (isYouTubeBilingualEnabled() && mutation.target === getNativeCaptionButton()) {
+          if (mutation.target.matches?.('.ytp-subtitles-button')) controlsChanged = true;
+          if (!voice?.active && isYouTubeBilingualEnabled() && mutation.target === getNativeCaptionButton()) {
             observeNativeCaptionState(isNativeCaptionActive());
           }
           continue;
@@ -3658,7 +3698,7 @@
       subtree: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ['aria-pressed']
+      attributeFilter: ['aria-pressed', 'aria-disabled', 'disabled', 'hidden']
     });
   };
 
@@ -3712,6 +3752,7 @@
     }
     state.videoEventTarget = video;
     state.videoEventHandler = (event) => {
+      if (voice?.active) return;
       if (event.type === 'play' && !video.paused) {
         if (state.subtitleWaitResuming === video) state.subtitleWaitResuming = null;
         else if (state.subtitleWait?.video === video) {
@@ -3759,6 +3800,8 @@
       if (!state.playerToggleButton || !state.playerToggleButton.isConnected) schedulePlayerToggleEnsure(100);
       installVideoEventListeners();
       syncActiveVideoContext();
+      voice?.check();
+      if (voice?.active) return;
       updateSubtitleWait(getVideoElement());
       if (!isYouTubeBilingualEnabled()) return;
       if (shouldBlockOverlayBecauseNativeCaptionsOff()) {
@@ -3785,6 +3828,8 @@
   const applyDisplayOnlySettingsChange = async () => {
     const wasShowingTranslation = state.settings.showTranslation;
     state.settings = await storageGet();
+    if (!isYouTubeBilingualEnabled()) voice?.stop();
+    voice?.refresh(state.playerToggleButton);
     applySettingsToDom();
     updatePlayerToggleState();
     if (!isSupportedVideoPage()) return;
@@ -3811,6 +3856,15 @@
     const keepTimeline = state.transcriptCues.length > 0 && state.transcriptVideoId === getVideoId()
       && settings.mergeManualCaptions === state.settings.mergeManualCaptions
       && settings.stableAutoCaptions === state.settings.stableAutoCaptions;
+    if (voice?.active && settings.youtubeVoice && settings.enabled && settings.youtubeEnabled === state.settings.youtubeEnabled
+        && settings.targetLang === state.settings.targetLang && settings.sourceLang === state.settings.sourceLang
+        && isSupportedVideoPage()) {
+      state.settings = settings;
+      applySettingsToDom();
+      ensurePlayerToggle();
+      return;
+    }
+    voice?.stop();
     state.settings = settings;
     state.displayTranslationCache.clear();
     state.displayTranslationInflight.clear();
@@ -3847,6 +3901,13 @@
   const installMessageListener = () => {
     try {
       EXT.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+        if (message?.type === 'YTBBI_VOICE_TOGGLE' || message?.type === 'YTBBI_VOICE_STATUS') {
+          if (_sender.id !== EXT.runtime.id || _sender.url?.split(/[?#]/, 1)[0] !== EXT.runtime.getURL('popup/popup.html')) return false;
+          const available = !!voice?.available() && !!getVideoElement() && !!getVideoId();
+          if (available && message.type === 'YTBBI_VOICE_TOGGLE' && message.videoId === getVideoId()) voice.toggle();
+          sendResponse({ available, videoId: getVideoId(), active: !!voice?.active, loading: !!voice?.loading });
+          return false;
+        }
         if (!message || message.type !== 'YTBBI_SETTINGS_UPDATED') return false;
         onSettingsChanged().then(() => sendResponse({ ok: true }));
         return true;

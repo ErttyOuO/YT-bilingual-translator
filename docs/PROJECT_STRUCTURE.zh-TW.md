@@ -9,6 +9,11 @@
 | `manifest.json` | Firefox MV2 extension 設定，包含權限、content script、background script、popup |
 | `background.js` | 翻譯、字典、圖片、單字本、快取、provider failover |
 | `content.js` | YouTube 頁面主要邏輯，字幕 overlay、transcript engine、單字卡與拖曳 |
+| `voice.js` | YouTube 和 Twitch 播放器的 AI 按鈕、影片收音與切段 |
+| `voice-background.js` | 轉送音訊與字幕，管理 Native Messaging 與舊版 WebSocket 連線 |
+| [`windows/`](../windows/README.md) | WPF 安裝程式、Lite 與 Boost 主機、下載清單 |
+| [`voice/`](../voice/README.md) | 舊版 PyTorch 語音服務與手動安裝工具，獨立於 XPI |
+| [`docs/USAGE.zh-TW.md`](USAGE.zh-TW.md) | 字幕設定、翻譯來源與常見問題 |
 | `content.css` | YouTube 頁面注入 UI 的樣式 |
 | `page-bridge.js` | 注入 YouTube 主世界，取得 player 與 timedtext 資訊 |
 | `i18n.js` | UI 多語系字串 |
@@ -112,7 +117,7 @@
 
 ## 參考來源與後續開發說明
 
-本專案在設計字幕資料讀取、批次預取、翻譯備援與互動單字卡時，參考了 Read Frog、yt-dual-sub、BilingualTube、YouTube Subtitle Translator、multi-subs-yt、youtube-live-translate 等開源專案的架構方向。
+字幕與互動學習的設計參考、Windows 語音字幕的來源，以及隨套件提供的第三方元件，統一列於[參考專案與致謝](../README.md#參考專案與致謝)。
 
 目前實作以本專案自有程式碼重寫為主，避免直接複製 GPL 專案內容。日後新增功能時，建議優先維持以下原則：
 

@@ -4,15 +4,25 @@ A Firefox-first open-source browser extension for YouTube bilingual subtitles an
 
 [繁體中文](../../README.md) · [日本語](./README.ja.md) · [한국어](./README.ko.md) · [Español](./README.es.md) · [简体中文](./README.zh-CN.md)
 
-![Interface preview](../assets/hero-zh.png)
+[Project credits and third-party components](../../README.md#參考專案與致謝)
 
-## v0.62.11 source update
+![Interface preview](../assets/cover.svg)
+
+## v0.64.0 · AI captions
+
+In the AI captions tab, enable YouTube or Twitch Live, then click AI in the player. Both buttons are hidden by default.
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+On Windows x64, choose CPU Lite (2 GiB free) or NVIDIA Lite Boost (4 GiB free). Reopen the installer to switch editions or remove the Windows files. Removing the extension leaves them on disk.
+
+## Using CC
 
 - Turning YouTube CC off cancels queued subtitle translations for that tab. A failed request already sent stops without retries or fallbacks. Turning CC on resumes prefetch from the current position.
 - With a full transcript, all YouTube translation providers prepare upcoming captions 5–7 first, then fill in earlier captions that can still be shown.
 - Auto Free uses Google Dictionary, then MyMemory. Desktop Firefox also offers Bergamot and experimental local Qwen 1.5B. YouTube, Twitch Live, and Niconico have separate switches.
 
-[Release notes](../releases/v0.62.11.md) · [Test results](../TEST_CHECKLIST.md)
+[Release notes](../releases/v0.63.0.md) · [Test results](../TEST_CHECKLIST.md)
 
 ## What it does
 
@@ -47,8 +57,3 @@ YouTube page
 ```
 
 This repository is not affiliated with YouTube, Google, Microsoft, Wikipedia, Wikimedia, or LibreTranslate.
-
-
-## v0.18 Update
-
-The popup is now grouped into tabs, and the first-run onboarding asks for interface language and subtitle target language separately. Source subtitles are still auto-detected.

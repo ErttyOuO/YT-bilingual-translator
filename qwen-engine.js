@@ -96,6 +96,7 @@
     const deletion = indexedDB.deleteDatabase(name);
     deletion.onsuccess = resolve;
     deletion.onerror = () => reject(deletion.error);
+    deletion.onblocked = () => reject(new Error('QWEN_BUSY'));
   });
 
   const clear = async () => {

@@ -4,15 +4,25 @@ YouTube の字幕を「原文字幕 + 選択した目標言語への翻訳 + 単
 
 [繁體中文](../../README.md) · [English](./README.en.md) · [한국어](./README.ko.md) · [Español](./README.es.md) · [简体中文](./README.zh-CN.md)
 
-![インターフェースプレビュー](../assets/hero-zh.png)
+[参考プロジェクトとサードパーティ製コンポーネント](../../README.md#參考專案與致謝)
 
-## v0.62.11 の更新
+![インターフェースプレビュー](../assets/cover.svg)
+
+## v0.64.0 · AI 字幕
+
+「AI 字幕」で YouTube または Twitch ライブを有効にし、プレーヤーの AI を押します。両方のボタンは初期状態で非表示です。
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+Windows x64 では Lite（CPU、空き 2 GiB）または Lite Boost（NVIDIA、空き 4 GiB）を選択します。切り替えや削除にはインストーラーを再実行してください。拡張機能の削除後もモデルは残ります。
+
+## CC の使い方
 
 - YouTube の CC をオフにすると、そのタブの翻訳待ちを取り消します。送信済みのリクエストが失敗しても、再試行や別サービスへの切り替えは行いません。CC をオンに戻すと、現在位置から先読みを再開します。
 - 字幕のタイムラインを取得できる場合は、これから表示される字幕の 5～7 番目を先に翻訳し、表示に間に合う字幕を補います。
 - 無料モードでは Google Dictionary、次に MyMemory を使用します。デスクトップ版 Firefox では Bergamot と実験的な Qwen 1.5B も選べます。YouTube、Twitch Live、Niconico は個別に切り替えられます。
 
-[更新内容](../releases/v0.62.11.md) · [テスト結果](../TEST_CHECKLIST.md)
+[更新内容](../releases/v0.63.0.md) · [テスト結果](../TEST_CHECKLIST.md)
 
 ## 主な機能
 
@@ -45,8 +55,3 @@ YouTube ページ
 → background script がキャッシュとフォールバック付きで翻訳
 → ページ上に二言語字幕と単語カードを表示
 ```
-
-
-## v0.18 更新
-
-popup はタブで整理され、初回起動時にインターフェース言語と字幕の翻訳先言語を別々に選べるようになりました。字幕の元言語は自動検出されます。
