@@ -8,7 +8,9 @@ Extensión open-source para Firefox que convierte los subtítulos de YouTube en 
 
 ![Vista previa de la interfaz](../assets/cover.svg)
 
-## v0.64.0 · IA
+## v0.68.0 · IA
+
+Al activar la IA, los subtítulos de YouTube se desactivan temporalmente y se restauran al detenerla. En vídeos bajo demanda se aprovecha el audio almacenado en búfer para preparar los subtítulos. En directo se actualizan al hablar.
 
 En la pestaña IA, activa YouTube o Twitch en directo y pulsa IA en el reproductor. Ambos botones están ocultos de forma predeterminada.
 

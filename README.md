@@ -4,20 +4,26 @@
 
 # YouTube 雙語字幕翻譯器
 
-**看影片、對照雙語字幕，點一下把生字收進單字本。**
+**有 CC 就翻譯，沒有 CC 也能用本機 AI 聽影片、看雙語字幕。**
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-安裝擴充功能-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
 [![Windows AI](https://img.shields.io/badge/Windows-下載_AI_安裝程式-137A55?logo=windows)](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe)
-[![原始碼版本](https://img.shields.io/badge/原始碼-v0.64.0-127B65)](docs/releases/v0.64.0.md)
+[![原始碼版本](https://img.shields.io/badge/原始碼-v0.68.0-127B65)](docs/releases/v0.68.0.md)
 [![License](https://img.shields.io/badge/License-MIT-38536B)](LICENSE)
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
 
-[快速安裝](#安裝) · [字幕來源](#字幕來源) · [本機 AI 字幕](#本機-ai-字幕) · [模型管理](#模型管理) · [參考專案與致謝](#參考專案與致謝)
+[快速安裝](#安裝) · [Windows AI 安裝](#windows-ai-安裝) · [本機 AI 字幕](#本機-ai-字幕) · [預先緩衝](#預先緩衝與直播) · [模型管理](#模型管理) · [參考專案與致謝](#參考專案與致謝)
 
 </div>
 
-> **v0.64.0 測試版**　YouTube 與 Twitch 直播可選用本機 AI 語音字幕。兩站的 AI 按鈕預設隱藏，從外掛「AI 字幕」個別開啟。[本版測試與限制](docs/releases/v0.64.0.md)
+> **v0.68.0 原始碼測試版**　YouTube 隨選影片支援提前辨識，直播則逐段更新。切換 AI 時會先關閉 YouTube 原生 CC，停止後還原。商店簽署版可能與這份原始碼不同。[查看更新與測試](docs/releases/v0.68.0.md)
+
+| 你正在看什麼？ | 怎麼開始 | 需要 Windows AI？ |
+| --- | --- | :---: |
+| 有可用 CC 的影片 | 開啟 CC，選擇翻譯語言 | 不需要 |
+| 沒有 CC、字幕失準、只有音樂標記或偵測不到語言 | [安裝語音元件](#windows-ai-安裝)，在播放器點 **AI** | 需要 |
+| YouTube 或 Twitch 直播 | 有 CC 可直接翻譯，想自行辨識人聲時再開 AI | 選用 |
 
 ## 安裝
 
@@ -38,16 +44,30 @@
 | **Twitch Live** | 直播主提供 CC 時，外掛會讀取原生字幕並顯示翻譯。 |
 | **Niconico** | 在設定中開啟彈幕翻譯，可分別選取日文區和繁中區。 |
 
-## 本機 AI 字幕
+## Windows AI 安裝
 
-**一般 CC 翻譯只需安裝 Firefox 外掛。** 若沒有 CC、只有音樂標記、語言偵測失敗或想重新辨識，Windows x64 使用者可加裝 AI 元件。兩版都在本機執行，無需另裝 Python。
+**適用於 Windows x64。** 外掛負責播放器和字幕顯示，另裝的 Windows 元件負責語音辨識和翻譯。只需安裝一次，無須自己安裝 Python 或每次執行 `start.cmd`。
 
-| 選擇 | 適合的電腦 | 首次下載 | 安裝後 | 另需可用空間 |
+1. **取得安裝程式。** 在 Firefox 工具列點外掛圖示，選 **AI 字幕 → Windows AI 安裝程式**。也可以[從 GitHub main 下載](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe)。使用原始碼壓縮檔時，直接執行同一份資料夾內的 [YTBI-Voice-Setup.exe](windows/YTBI-Voice-Setup.exe)，可[核對 SHA-256](windows/SHA256.txt)。
+2. **選擇版本。** 安裝程式會檢查硬體和磁碟空間。接受建議或自行選擇相容版本，按 **開始安裝**。首次安裝需連網下載模型和執行環境。
+3. **等候驗證。** 下載進度會顯示在視窗中。安裝程式會用示範音檔測試英文辨識與繁中翻譯。看到安裝成功後即可關閉視窗，回到影片分頁。
+
+| 選擇 | 適合的電腦 | 首次下載 | 安裝後 | 安裝時需預留 |
 | --- | --- | ---: | ---: | ---: |
 | **Lite** | 使用 CPU，無獨顯也可使用 | 約 1.12 GB | 約 1.22 GB | 2 GiB |
 | **Lite Boost** | 使用 NVIDIA GPU 加速翻譯 | 約 1.89 GB | 約 2.61 GB | 4 GiB |
 
-安裝程式會根據裝置推薦版本。符合 Boost 條件時也可手動選 Lite。[硬體門檻、切換與完整移除](windows/README.md)
+兩版都由 CPU 執行 Cohere Transcribe 2.0 Nano 語音辨識。Lite Boost 以 NVIDIA CUDA 加速 PLaMo 3 Translate 0.8B 翻譯。[硬體門檻、切換與完整移除](windows/README.md)
+
+<p align="center"><img src="docs/assets/windows-setup.png" width="480" alt="Windows AI 安裝程式依硬體預選 Lite Boost"></p>
+
+## 本機 AI 字幕
+
+1. **顯示按鈕。** 在外掛面板的 **AI 字幕** 分頁，開啟 YouTube 或 Twitch。兩站預設隱藏按鈕，開啟開關不會開始辨識。Twitch 另需啟用 Twitch 雙語功能。
+2. **開始辨識。** 在播放中的影片點 **AI**，或從面板按 **使用 AI 語音字幕**。若尚未安裝，依提示下載元件。琥珀色底線表示載入中，綠色表示運作中。
+3. **切換字幕。** YouTube 原生 CC 若已開啟，外掛會先關閉它。再點一次 AI 即停止，並還原原本開啟的 CC。若中途自行切換 CC，外掛會尊重你的選擇。
+
+**目標語言選繁體中文時**，辨識為中文的內容只顯示一行繁中，英文、日文等則可對照原文與譯文。混合語言或全漢字的日文短句可能被誤判。純音樂沒有可供辨識的對話。
 
 ### YouTube 播放器
 
@@ -56,21 +76,34 @@
 | ![綠色角標的 AI 字幕按鈕](docs/assets/voice-cc.png) | ![淺藍色 AI 圖示提示](docs/assets/voice-music.png) | ![只顯示 AI 入口](docs/assets/voice-no-cc.png) | ![綠色 AI 圖示和底線](docs/assets/voice-active.png) |
 | 可手動切換 | 建議改用 AI | 直接點 AI | 再按一次停止 |
 
-### 第一次使用
+<details>
+<summary>查看外掛的 AI 字幕設定畫面</summary>
 
-1. [下載 Windows AI 安裝程式](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe)，執行後選擇版本，按「開始安裝」。[核對 SHA-256](windows/SHA256.txt)
-2. 開啟外掛 **AI 字幕** 頁，勾選 YouTube 或 Twitch。Twitch 直播需同時啟用 Twitch 雙語功能。只開啟開關不會收音。
-3. 點播放器的 **AI** 開始辨識，或在外掛的 AI 字幕頁啟動。載入中顯示琥珀色底線，運作中為綠色。再按一次停止。
+<img src="docs/assets/voice-settings.png" width="350" alt="個別開啟 YouTube 與 Twitch 的 AI 按鈕">
 
-<p align="center"><img src="docs/assets/windows-setup.png" width="480" alt="Windows AI 安裝程式，依硬體預選 Lite Boost"><br><img src="docs/assets/voice-settings.png" width="350" alt="AI 字幕頁可分別顯示 YouTube 和 Twitch 的 AI 按鈕"></p>
+</details>
+
+## 預先緩衝與直播
+
+| 播放情境 | 字幕如何出現 |
+| --- | --- |
+| **YouTube 隨選影片** | 從播放器新收到的 WebM 音訊提前辨識和翻譯，按照影片時間換句。無須等整部影片處理完。 |
+| **剛開始或跳轉後** | 已有對應字幕時可直接顯示。尚未收到後續音訊，或格式無法預先解碼時，會先用即時辨識。 |
+| **YouTube、Twitch 直播** | 隨著人聲更新同一句暫稿，停頓或分段時定稿，再接下一句。直播無法預先取得未播出的聲音。 |
+
+**實測結果**　使用 Lite Boost 在獨立 Firefox 設定檔播放三部 YouTube 影片，每部約 5 分 10 秒，均無須手動續播。預備字幕的提前量中位數約 21.5～21.6 秒。這是字幕可用到預定顯示的時間差，實際表現依音軌、網路與硬體而異。[完整測試紀錄](docs/VOICE_TEST_0.68.md)
+
+若音軌中斷，外掛會嘗試重新連接。同一影片發生可恢復的播放錯誤時，會從最近位置重試。短時間內反覆失敗時可按「從中斷處繼續」。受保護或無法擷取的音軌可能無法辨識。
+
+辨識只使用目前影片的聲音，不存取麥克風。音訊片段和預備字幕暫存在記憶體，停止後釋放。[隱私政策](PRIVACY.md)
+
+### 管理 Windows 元件
 
 **日後切換版本**　先停止所有辨識，再執行同一安裝程式，選另一版並確認「切換版本」。已驗證的相同模型會沿用。新版通過實際辨識與翻譯測試後才替換舊環境。從舊 PyTorch 版升級需重新下載不同格式的模型。
 
 [查看安裝、切換版本及字幕實測圖集](windows/README.md#操作圖集)
 
 **停止與移除**　最後一個分頁停止辨識後會釋放模型程序。硬碟上的模型仍會保留，可從「AI 字幕 → 開啟安裝資料夾」查看。[完整移除步驟](windows/README.md#完整移除)
-
-Cohere Transcribe 2.0 Nano 將影片中的人聲辨識為文字，PLaMo 3 Translate 0.8B 再翻成目標語言。每段音訊最長約 5 秒，顯示時間還要加上推論耗時。純音樂沒有可供轉錄的對話，混音、歌聲或受保護的影片也可能影響結果。
 
 ## 翻譯與查字
 
@@ -142,11 +175,12 @@ Cohere Transcribe 2.0 Nano 將影片中的人聲辨識為文字，PLaMo 3 Transl
 
 ## 開發與測試
 
-[本版測試紀錄](docs/releases/v0.64.0.md) · [更新紀錄](CHANGELOG.md) · [上版 Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
+[本版測試紀錄](docs/releases/v0.68.0.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
 
 ```bash
 node tests/translation-regression.cjs
 node tests/niconico-regression.cjs
+node tests/voice-recovery.cjs
 ```
 
 ```bash

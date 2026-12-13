@@ -673,6 +673,25 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
     modelKeys.forEach((key, i) => { MESSAGES[lang][key] = labels[i]; });
   }
 
+  for (const [lang, [message, action]] of Object.entries({
+    'zh-TW':['YouTube 播放中斷。重新開啟影片並繼續 AI 字幕？','從中斷處繼續'],
+    'zh-CN':['YouTube 播放中断。重新打开视频并继续 AI 字幕？','从中断处继续'],
+    en:['YouTube playback stopped. Reopen the video with AI captions?','Resume playback'],
+    ja:['再生が中断されました。動画を開き直して AI 字幕を再開しますか？','続きから再生'],
+    ko:['재생이 중단되었습니다. 동영상을 다시 열고 AI 자막을 계속할까요?','이어서 재생'],
+    es:['YouTube se detuvo. ¿Reabrir el vídeo con subtítulos de IA?','Reanudar']
+  })) {
+    MESSAGES[lang].voiceInterrupted=message;
+    MESSAGES[lang].voiceResume=action;
+  }
+  for (const [lang, message] of Object.entries({
+    'zh-TW':'無法關閉 YouTube 字幕，請先關閉 CC 再試一次。',
+    'zh-CN':'无法关闭 YouTube 字幕，请先关闭 CC 再试一次。',
+    en:'Turn off YouTube CC and try again.',
+    ja:'YouTube の字幕をオフにして再試行してください。',
+    ko:'YouTube 자막을 끄고 다시 시도하세요.',
+    es:'Desactiva los subtítulos de YouTube y vuelve a intentarlo.'
+  })) MESSAGES[lang].voiceCC=message;
   const voiceLabels = {
     'zh-TW': ['使用 AI 語音字幕', '沒有 CC，點選啟用本機 AI 字幕', '停止 AI 辨識並回到原字幕模式', '正在載入模型，可再按一次停止。', 'AI 字幕已開啟，請播放影片', '無法連接本機 AI。請執行安裝程式安裝或修復。', '無法擷取影片音訊，請播放後重試', '未偵測到聲音，請確認影片有聲音且允許擷取', 'AI 辨識失敗，請檢查模型與 GPU 可用記憶體', '此翻譯語言尚未支援，請切換目標語言'],
     'zh-CN': ['改用本地 AI 识别视频声音', '没有 CC，点击启用本地 AI 字幕', '关闭 AI 并返回原字幕模式', '正在加载模型，再点一次可停止。', 'AI 字幕已开启，请播放视频', '本地 AI 未连接，请运行安装程序安装或修复。', '无法获取音频，请播放后重试', '未检测到声音，请确认视频允许获取音频', 'AI 识别失败，请检查模型和显存', '请切换到支持的目标语言'],

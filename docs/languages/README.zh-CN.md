@@ -8,7 +8,9 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 
 ![界面预览](../assets/cover.svg)
 
-## v0.64.0 · AI 字幕
+## v0.68.0 · AI 字幕
+
+开启 AI 时会暂时关闭 YouTube 原生 CC，停止后恢复。点播视频可利用已缓冲的音频提前生成字幕，直播则随说话内容实时更新。
 
 在“AI 字幕”页分别启用 YouTube 或 Twitch 直播，点击播放器 AI 才开始识别。两个按钮默认隐藏。
 

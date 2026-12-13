@@ -12,7 +12,7 @@ using System.Web.Script.Serialization;
 
 [assembly: AssemblyTitle("YT Bilingual Translator — Windows AI")]
 [assembly: AssemblyProduct("YT Bilingual Translator")]
-[assembly: AssemblyVersion("0.64.0.0")]
+[assembly: AssemblyVersion("0.65.0.0")]
 
 partial class Setup {
 #if QA

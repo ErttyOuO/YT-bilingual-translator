@@ -4,6 +4,8 @@
 
 適用 Windows x64 與桌面版 Firefox。一般 CC 翻譯不需要安裝。請使用含「AI 字幕」頁面的外掛版本。下載連結指向 GitHub main，測試尚未上傳的版本時，使用本目錄隨附的 EXE。
 
+**版本對照**　Firefox 外掛 v0.68.0 搭配 Windows AI 安裝程式 v0.65.0。已安裝相同版本的 Lite 或 Lite Boost 可直接使用。若仍使用 0.64 主機，可用「檢查與修復」更新，以支援中文單行顯示並省去重複翻譯。
+
 ![選擇版本](../docs/assets/windows-setup.png)
 
 ## 怎麼選

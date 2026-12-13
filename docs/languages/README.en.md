@@ -8,7 +8,9 @@ A Firefox-first open-source browser extension for YouTube bilingual subtitles an
 
 ![Interface preview](../assets/cover.svg)
 
-## v0.64.0 · AI captions
+## v0.68.0 · AI captions
+
+YouTube turns off native CC while AI is active and restores it when you stop. On-demand videos can use buffered audio to prepare captions ahead of playback. Live streams update as people speak.
 
 In the AI captions tab, enable YouTube or Twitch Live, then click AI in the player. Both buttons are hidden by default.
 

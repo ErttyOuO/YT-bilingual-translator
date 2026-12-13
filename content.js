@@ -442,9 +442,96 @@
 
   const isYouTubeBilingualEnabled = () => !!state.settings.enabled && state.settings.youtubeEnabled !== false;
 
+  // Take ownership only of a CC switch we actually turned off.
+  async function prepareVoiceCaptions(session) {
+    const player = findPlayer();
+    const getCC = () => player?.querySelector('.ytp-subtitles-button') || getNativeCaptionButton();
+    const cc = getCC();
+    if (!cc || cc.disabled || cc.getAttribute('aria-disabled') === 'true' ||
+        player?.classList.contains('ad-showing')) return true;
+    const enabled = button => button?.getAttribute('aria-pressed') === 'true' ||
+      (!button?.hasAttribute('aria-pressed') && button?.classList.contains('ytp-button-active'));
+    if (!enabled(cc)) return true;
+    const control = new AbortController();
+    const options = {capture:true, signal:control.signal};
+    let owned = true;
+    document.addEventListener('click', event => {
+      if (event.isTrusted && getCC()?.contains(event.target)) owned = false;
+    }, options);
+    document.addEventListener('keydown', event => {
+      if (event.isTrusted && event.code === 'KeyC' && !event.ctrlKey && !event.metaKey &&
+          !event.altKey && !event.target?.closest?.('input, textarea, [contenteditable]')) owned = false;
+    }, options);
+    session.restoreCaptions = () => {
+      control.abort();
+      if (!owned || getVideoId() !== session.id || player !== findPlayer()) return;
+      const current = getCC();
+      if (current && !current.disabled && current.getAttribute('aria-pressed') === 'false') current.click();
+    };
+    cc.click();
+    for (let i=0; i<30 && !control.signal.aborted; i++) {
+      if (!owned || !enabled(getCC())) return true;
+      await new Promise(resolve => setTimeout(resolve,50));
+    }
+    return false;
+  }
+
+  // Track only recently playing main content. YouTube clears duration and
+  // currentTime on some transient failures, before the error panel appears.
+  function recoverVoicePlayback(session, video) {
+    const player = findPlayer();
+    if (!player || location.pathname !== '/watch' || player.classList.contains('ad-showing') ||
+        player.classList.contains('ytp-live') || state.pagePlayerResponse?.videoDetails?.isLive) {
+      session.resume = null;
+      return;
+    }
+    const now = performance.now();
+    if (player.querySelector('.ytp-error')?.innerText?.trim()) {
+      if (!session.resume && session.retryStarted && now-session.retryStarted>5500) {
+        session.retryStarted = 0;
+        return session.retryPosition;
+      }
+      const saved = session.resume;
+      if (!saved || now - saved.at > 8000 || saved.time < 1) return;
+      if (session.retryLocked) {
+        session.resume = null;
+        return saved.time;
+      }
+      session.resume = null;
+      session.retries = (session.retries || 0) + 1;
+      session.retryStarted = now;
+      session.retryLocked = true;
+      session.healthyMs = 0;
+      session.retryPosition = saved.time;
+      window.postMessage({type:'YTBBI_RETRY_PLAYBACK', videoId:session.id,
+        seconds:saved.time, rate:saved.rate}, location.origin);
+      return;
+    }
+    if (!video || !Number.isFinite(video.duration) || video.readyState < 1) return;
+    const previous = session.resume;
+    session.resume = video.paused || video.ended || video.seeking || video.currentTime >= video.duration-1
+      ? null : {time:video.currentTime, at:now, rate:video.playbackRate};
+    if (!session.resume || !session.retryLocked) return;
+    // Re-arm only after sustained playback. Reloading, seeking or waiting
+    // on a stalled frame must never unlock a tight retry loop.
+    const dt = previous ? now - previous.at : 0;
+    const advance = previous ? video.currentTime - previous.time : 0;
+    if (dt > 0 && dt < 2500 && advance > 0 && advance <= dt * previous.rate / 1000 + 0.25) {
+      session.retryStarted = 0;
+      session.healthyMs += Math.min(dt, advance * 1000 / previous.rate);
+      if (session.healthyMs >= 25000) session.retryLocked = false;
+    } else if (!previous || dt >= 2500 || advance < 0 || advance > dt * previous.rate / 1000 + 0.25) {
+      session.healthyMs = 0;
+    }
+  }
+
   const voice = globalThis.createYtbbiVoice?.({
+    recover: recoverVoicePlayback,
+    prepareCaptions: prepareVoiceCaptions,
+    live: () => !!state.pagePlayerResponse?.videoDetails?.isLive || !!findPlayer()?.classList.contains('ytp-live'),
     player: () => findPlayer(), video: () => getVideoElement(), id: () => getVideoId(), t,
     available: () => state.settings.youtubeVoice && state.settings.enabled && isWatchPage() && !/Android/i.test(navigator.userAgent),
+    showTranslation: () => state.settings.showTranslation,
     source: () => state.settings.sourceLang, target: () => state.settings.targetLang,
     missing: () => {
       const response = state.pagePlayerResponse;

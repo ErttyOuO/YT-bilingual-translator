@@ -68,3 +68,25 @@ function manualVoice(port) {
     port.disconnect();
   };
 }
+
+// Background session storage survives event-page suspension, never a browser restart.
+browser.runtime.onMessage.addListener((msg,sender)=>{
+  if (!['YTBBI_RESUME_SET','YTBBI_RESUME_TAKE'].includes(msg?.type) || !sender.tab ||
+      sender.frameId!==0 || !sender.url || !browser.storage.session) return;
+  const url=new URL(sender.url);
+  if (!/(^|\.)youtube\.com$/i.test(url.hostname) || url.pathname!=='/watch' ||
+      url.searchParams.get('v')!==msg.id) return;
+  const key='voiceResume:'+sender.tab.id;
+  const store=browser.storage.session;
+  if (msg.type==='YTBBI_RESUME_SET') {
+    if (!Number.isSafeInteger(msg.at) || msg.at<0) return;
+    return store.set({[key]:{id:msg.id,at:msg.at,expires:Date.now()+90000}}).then(()=>true);
+  }
+  return store.get(key).then(async result=>{
+    const saved=result[key];
+    if (!saved) return false;
+    await store.remove(key);
+    return saved.id===msg.id && saved.expires>Date.now() && url.searchParams.get('t')===saved.at+'s';
+  });
+});
+browser.tabs.onRemoved.addListener(id=>browser.storage.session?.remove('voiceResume:'+id));

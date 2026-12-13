@@ -17,6 +17,7 @@ real = '--real' in sys.argv or qa
 audio = root / 'windows/lite/demo.wav'
 manifest = json.loads((root / 'manifest.json').read_text(encoding='utf8'))
 version = manifest['version']
+webm = Path(sys.argv[sys.argv.index('--webm')+1]) if '--webm' in sys.argv else None
 messages = []
 failed_cc = threading.Event()
 
@@ -26,6 +27,12 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_error(503)
             failed_cc.set()
             return
+        if webm and self.path=='/test.webm':
+            self.send_response(200)
+            self.send_header('Content-Type','audio/webm')
+            self.end_headers()
+            self.wfile.write(webm.read_bytes())
+            return
         sound = self.path == '/speech.wav'
         data = audio.read_bytes() if sound else b"""<!doctype html><style>
           .html5-video-player {background:#161616;width:760px;height:440px;position:relative}
@@ -33,10 +40,22 @@ class Fixture(BaseHTTPRequestHandler):
           .ytp-right-controls button {width:45px;height:36px;background:transparent;color:white;border:0} .ytp-right-controls button:disabled{opacity:.4}</style>
           <div class="html5-video-player" id="movie_player">
           <video src="/speech.wav" loop preload="auto"></video>
-          <div class="ytp-right-controls"><button class="ytp-subtitles-button" aria-pressed="false" disabled>CC</button></div></div>
+          <div class="ytp-right-controls"><button class="ytp-subtitles-button" onclick="this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'))" aria-pressed="false" disabled>CC</button></div></div>
           <script>movie_player.getPlayerResponse=()=>({videoDetails:{videoId:'test'}})</script>"""
+        if webm and not sound:
+            data=data.replace(b'src="/speech.wav" loop',b'').replace(b'movie_player.getPlayerResponse=',b"""window.events=[];
+          addEventListener('message',e=>{if(e.data?.type==='YTBBI_BUFFER')events.push(e.data.start)});
+          window.v=document.querySelector('video');window.ms=new MediaSource();v.src=URL.createObjectURL(ms);
+          ms.onsourceopen=async()=>{
+            window.sb=ms.addSourceBuffer('audio/webm; codecs="opus"');
+            window.buf=new Uint8Array(await (await fetch('/test.webm')).arrayBuffer());
+            window.cuts=[];for(let i=0;i<buf.length;i++)if(buf[i]===31&&buf[i+1]===67&&buf[i+2]===182&&buf[i+3]===117)cuts.push(i);
+            cuts.push(buf.length);cuts.splice(2,0,cuts[1]+512);
+            sb.appendBuffer(buf.slice(0,cuts[1]));
+          };
+          movie_player.getPlayerResponse=""")
         self.send_response(200)
-        self.send_header('Content-Type', 'audio/wav' if sound else 'text/html')
+        self.send_header('Content-Type', 'audio/wav'  if sound else 'text/html')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -60,7 +79,7 @@ def run():
                     if not real and '--native' not in sys.argv:
                         manifest['permissions'].remove('nativeMessaging')
                     for script in manifest['content_scripts']:
-                        if 'content.js' in script['js']:
+                        if 'content.js' in script['js'] or 'voice-buffer.js' in script['js']:
                             script['matches'] = ['http://127.0.0.1/*']
                     data = json.dumps(manifest).encode()
                 if name == 'background.js':
@@ -105,6 +124,8 @@ if (location.search==='?test') {
 }"""
                 if qa and name in ('voice-background.js','popup/popup.js'):
                     data=data.replace(b'com.ytbbi.voice', b'com.ytbbi.voice.liteqa')
+                if webm and name=='voice.js':
+                    data=data.replace(b'cues.push(',b'document.body.dataset.cached=JSON.stringify([job.start,video.currentTime]);cues.push(')
                 if name=='content.js':
                     data+=b"\naddEventListener('qa-enable',()=>browser.storage.local.set({youtubeVoice:true}));"
                 out.writestr(name, data)
@@ -118,6 +139,8 @@ if (location.search==='?test') {
             stack.callback(ws.shutdown)
         opt = webdriver.FirefoxOptions()
         opt.add_argument('-headless')
+        opt.add_argument('-url')
+        opt.add_argument('about:blank')
         opt.add_argument('--width=1280')
         opt.add_argument('--height=800')
         opt.set_preference('media.autoplay.default', 0)
@@ -175,7 +198,8 @@ if (location.search==='?test') {
             wait.until(lambda _: not toggle.is_displayed())
             js('arguments[0].disabled=false', cc)
             wait.until(lambda _: toggle.is_displayed())
-            js('document.querySelector("video").play()')
+            if webm:wait.until(lambda _:js("return window.v.readyState>=2"))
+            else:js('document.querySelector("video").play()')
             js("""const cc=arguments[0]; cc.setAttribute('aria-pressed','true');
                 const el=document.createElement('span');el.className='ytp-caption-segment';
                 el.textContent='[Music]'; document.querySelector('#movie_player').prepend(el);""",cc)
@@ -185,6 +209,30 @@ if (location.search==='?test') {
             if '--screens' in sys.argv:
                 get('.ytp-right-controls').screenshot(str(root / 'dist/voice-music.png'))
             ai.click()
+            wait.until(lambda _:cc.get_attribute('aria-pressed')=='false')
+            print('CC off before AI captions',flush=True)
+            if webm:
+                wait.until(lambda _:ai.get_attribute('aria-busy')=='false')
+                js("""let i=1;function append(){
+                  if(i>=cuts.length-1)return;
+                  sb.addEventListener('updateend',()=>setTimeout(append,300),{once:true});
+                  const chunk=buf.slice(cuts[i],cuts[i+1]);i++; sb.appendBuffer(chunk);
+                }append()""")
+                wait.until(lambda _:js("return document.body.dataset.cached && JSON.parse(document.body.dataset.cached)[0]>7"))
+                print('ahead',js("return document.body.dataset.cached"))
+                assert js('return v.currentTime===0')
+                js('v.currentTime=events[0]+0.2;v.play()')
+                lines=set()
+                for _ in range(12):
+                    time.sleep(.4)
+                    pair=js("return ['original','translation'].map(k=>document.querySelector('.ytbbi-'+k)?.innerText)")
+                    if pair[1]:
+                        if '--chinese' in sys.argv:assert not pair[0],pair
+                        lines.add(pair[1])
+                assert len(lines)>1,lines
+                print('Timed captions',lines)
+                ai.click()
+                return
             if '--offline' in sys.argv:
                 link = wait.until(lambda _: get('.ytbbi-voice-setup a'))
                 assert link.get_attribute('href').endswith('/main/windows/YTBI-Voice-Setup.exe')
@@ -193,6 +241,7 @@ if (location.search==='?test') {
                 get('.ytbbi-voice-setup button').click()
                 assert not d.find_elements(By.CSS_SELECTOR, '.ytbbi-voice-setup')
                 assert ai.get_attribute('aria-pressed') == 'false'
+                assert cc.get_attribute('aria-pressed')=='true'
                 print('offline fallback OK')
                 return
             def caption(_):
@@ -254,6 +303,7 @@ if (location.search==='?test') {
             if '--screens' in sys.argv:
                 time.sleep(1.1)
                 get('#movie_player').screenshot(str(root/'dist/voice-failed-cc.png'))
+            assert cc.get_attribute('aria-pressed')=='false'
             print('CC on, unknown language and timed-text HTTP 503: AI captions OK',flush=True)
             assert ai.get_attribute('aria-pressed') == 'true'
             js('history.pushState({}, "", "/watch?v=other")')

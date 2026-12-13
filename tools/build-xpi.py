@@ -33,7 +33,7 @@ RUNTIME_FILES = [
     'vendor/bergamot/bergamot-translator-worker.wasm',
     'vendor/bergamot/LICENSE',
     'vendor/bergamot/README.md',
-    'voice.js',
+    'voice.js', 'voice-buffer.js',
     'voice-background.js',
     'content.js',
     'content.css',

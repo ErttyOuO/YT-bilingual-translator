@@ -1104,10 +1104,11 @@
   };
 
   const voice = globalThis.createYtbbiVoice?.({
-    t, id: getChannelKey, video: () => state.video, player: () => state.playerRoot,
+    live: () => true, t, id: getChannelKey, video: () => state.video, player: () => state.playerRoot,
     available: () => !!state.settings.twitchVoice && isTwitchBilingualEnabled() &&
       isSupportedTwitchLivePage() && !!state.video?.isConnected && !!state.playerRoot?.isConnected &&
       !/Android/i.test(navigator.userAgent),
+    showTranslation: () => state.settings.showTranslation,
     source: () => state.settings.sourceLang, target: () => state.settings.targetLang,
     missing: () => !findCaptionButton() && !hasUsableCaptionTrack(),
     ad: () => !!state.playerRoot?.querySelector('[data-a-target="video-ad-label"], [data-test-selector="ad-banner-default-text"]'),

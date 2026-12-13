@@ -2392,6 +2392,7 @@ ${text}
   });
 
   EXT.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type === "YTBBI_RESUME_SET" || message?.type === "YTBBI_RESUME_TAKE") return false;
     handleMessage(message, sender)
       .then(sendResponse)
       .catch((error) => {
