@@ -1,4 +1,4 @@
-# YT バイリンガル字幕翻訳ツール
+# <img src="../../icons/brand-cc-128.png" width="48" height="48" align="middle" alt="YT Bilingual Translator"> YT バイリンガル字幕翻訳ツール
 
 YouTube の字幕を「原文字幕 + 選択した目標言語への翻訳 + 単語学習」に変える、Firefox 向けのオープンソース拡張機能です。
 

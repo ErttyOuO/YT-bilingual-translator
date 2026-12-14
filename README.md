@@ -2,6 +2,8 @@
 
 <div align="center">
 
+<img src="icons/brand-cc-128.png" width="96" height="96" alt="YT Bilingual Translator">
+
 # YouTube 雙語字幕翻譯器
 
 **原文和譯文上下對照，點一下字幕就能查單字、聽發音、收藏例句。**

@@ -1,4 +1,4 @@
-# YT 双语字幕翻译器
+# <img src="../../icons/brand-cc-128.png" width="48" height="48" align="middle" alt="YT Bilingual Translator"> YT 双语字幕翻译器
 
 Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 字幕变成「原文字幕 + 可选目标语言翻译 + 单词学习」的轻量工具。
 

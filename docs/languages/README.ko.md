@@ -1,4 +1,4 @@
-# YT 이중 자막 번역기
+# <img src="../../icons/brand-cc-128.png" width="48" height="48" align="middle" alt="YT Bilingual Translator"> YT 이중 자막 번역기
 
 YouTube 자막을 원문 자막, 선택한 대상 언어 번역, 단어 학습 레이어로 보여주는 Firefox-first 오픈소스 확장 기능입니다.
 

@@ -1,4 +1,4 @@
-# YT Bilingual Subtitle Translator
+# <img src="../../icons/brand-cc-128.png" width="48" height="48" align="middle" alt="YT Bilingual Translator"> YT Bilingual Subtitle Translator
 
 A Firefox-first open-source browser extension for YouTube bilingual subtitles and language learning.
 
