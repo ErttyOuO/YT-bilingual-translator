@@ -12,7 +12,7 @@
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
 
-[快速安裝](#安裝) · [雙語字幕](#雙語字幕怎麼看) · [單字學習](#從字幕學單字) · [翻譯服務](#選擇翻譯服務) · [支援平台](#字幕來源) · [選用 AI 字幕](#windows-ai-安裝) · [致謝](#參考專案與致謝)
+[快速安裝](#安裝) · [雙語字幕](#雙語字幕怎麼看) · [特殊字幕](#特殊字幕實例) · [單字學習](#從字幕學單字) · [翻譯服務](#選擇翻譯服務) · [支援平台](#字幕來源) · [選用 AI 字幕](#windows-ai-安裝) · [致謝](#參考專案與致謝)
 
 </div>
 
@@ -65,6 +65,16 @@
 <p align="center"><sub>Firefox 外掛面板 · 字幕顯示與外觀設定 / 互動查字與單字本（範例資料）</sub></p>
 
 </details>
+
+## 特殊字幕實例
+
+在 Eve 的 [〈Abyss in the world〉1:33](https://www.youtube.com/watch?v=8T_1lis5pFo&t=93s)，英文大字貼近畫面底部，繁中譯文移到上方，也跟著換成淡金色。
+
+[![Firefox 測試版實際畫面，淡金色的「某物」位於發光的英文大字上方](docs/assets/styled-captions/eve-gold.png)](docs/STYLED_CAPTIONS.md)
+
+**[查看全部 5 張實例 →](docs/STYLED_CAPTIONS.md)**　彩色重影、雙語歌詞、動畫對白與滿版特效字
+
+<sub>Firefox 測試版展示，商店版功能可能不同。影片畫面取自 Eve 的 YouTube 音樂錄影帶。</sub>
 
 ## 安裝
 

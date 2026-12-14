@@ -23,6 +23,8 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 
 [3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
 
+[特殊字幕实拍 · 测试版 5 张截图](../STYLED_CAPTIONS.md)
+
 ## 使用 CC 字幕
 
 - 关闭 YouTube CC 会取消当前标签页排队的字幕翻译。已经发送的请求失败后停止重试与备用翻译。重新打开 CC 会从当前进度恢复预译。

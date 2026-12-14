@@ -23,6 +23,8 @@ YouTube の字幕を「原文字幕 + 選択した目標言語への翻訳 + 単
 
 [3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
 
+[特殊字幕の表示例 · テスト版のスクリーンショット5枚](../STYLED_CAPTIONS.md)
+
 ## CC の使い方
 
 - YouTube の CC をオフにすると、そのタブの翻訳待ちを取り消します。送信済みのリクエストが失敗しても、再試行や別サービスへの切り替えは行いません。CC をオンに戻すと、現在位置から先読みを再開します。
