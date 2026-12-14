@@ -68,13 +68,25 @@
 
 ## 特殊字幕實例
 
-在 Eve 的 [〈Abyss in the world〉1:33](https://www.youtube.com/watch?v=8T_1lis5pFo&t=93s)，英文大字貼近畫面底部，繁中譯文移到上方，也跟著換成淡金色。
+<table>
+  <tr>
+    <th width="33%">動態展示</th>
+    <th width="34%">彩色重影</th>
+    <th width="33%">金色字幕</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/STYLED_CAPTIONS.md#雙語字幕動態展示"><img width="100%" src="docs/assets/styled-captions/undertale-dialogue.gif" alt="紅色靈魂標籤和對白分開顯示，繁中譯文逐步出現並跟著對話框移動"></a></td>
+    <td align="center"><a href="docs/assets/styled-captions/eve-layers.png"><img width="100%" src="docs/assets/styled-captions/eve-layers.png" alt="英文 DESPAIR 帶有彩色重影，綠色和紅色的「絕望」分列左右"></a></td>
+    <td align="center"><a href="docs/assets/styled-captions/eve-gold.png"><img width="100%" src="docs/assets/styled-captions/eve-gold.png" alt="淡金色的「某物」位於發光的英文大字上方"></a></td>
+  </tr>
+  <tr>
+    <td valign="top">繁中對白逐步出現，跟著對話框移動。<br><a href="https://www.youtube.com/watch?v=hggX3ujcOBM&t=258s">UNDERTALE · 4:18</a></td>
+    <td valign="top">紅、綠兩層「絕望」分列英文左右。<br><a href="https://www.youtube.com/watch?v=8T_1lis5pFo&t=84s">Eve · 1:24</a></td>
+    <td valign="top">英文貼近底部時，淡金色譯文移到上方。<br><a href="https://www.youtube.com/watch?v=8T_1lis5pFo&t=93s">Eve · 1:33</a></td>
+  </tr>
+</table>
 
-[![Firefox 測試版實際畫面，淡金色的「某物」位於發光的英文大字上方](docs/assets/styled-captions/eve-gold.png)](docs/STYLED_CAPTIONS.md)
-
-**[觀看 8 秒字幕動圖 →](docs/STYLED_CAPTIONS.md#雙語字幕動態展示)** · [查看 5 張實例截圖](docs/STYLED_CAPTIONS.md)
-
-<sub>Firefox 測試版展示，商店版功能可能不同。影片畫面取自 Eve 的 YouTube 音樂錄影帶。</sub>
+[查看完整展示與影片來源 →](docs/STYLED_CAPTIONS.md) · <sub>Firefox 測試版實拍，商店版功能可能不同。</sub>
 
 ## 安裝
 
