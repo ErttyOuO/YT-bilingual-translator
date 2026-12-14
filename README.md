@@ -73,6 +73,14 @@
 
 ## 特殊字幕實例
 
+### 歌詞變色與對話框切換
+
+在 [Eve〈Ghost Avenue〉0:36](https://www.youtube.com/watch?v=PysVvOp0jiU&t=36s)，繁中譯文跟著英文歌詞移進藍色和綠色的對話框。留意「到底是多少」這一句，原文從白字黑底切換成黑字白底時，譯文也同步反轉。
+
+<p align="center">
+  <a href="docs/assets/styled-captions/eve-ghost-avenue.gif"><img src="docs/assets/styled-captions/eve-ghost-avenue.gif" width="640" alt="Ghost Avenue 雙語歌詞從畫面上方移入兩個彩色對話框，再跟著原文切換黑白底色"></a>
+</p>
+
 <table>
   <tr>
     <th width="33%">動態展示</th>
