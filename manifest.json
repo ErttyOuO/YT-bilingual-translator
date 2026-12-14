@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "YT Bilingual Translator",
-  "version": "0.68.1",
+  "version": "0.68.7",
   "description": "Bilingual subtitles for YouTube and Twitch Live, plus Niconico comment translation.",
   "icons": {
     "48": "icons/brand-cc-48.png",

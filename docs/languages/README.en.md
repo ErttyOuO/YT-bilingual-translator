@@ -31,7 +31,13 @@ A Firefox-first open-source browser extension for YouTube bilingual subtitles an
 - With a full transcript, all YouTube translation providers prepare upcoming captions 5–7 first, then fill in earlier captions that can still be shown.
 - Auto Free uses Google Dictionary, then MyMemory. Desktop Firefox also offers Bergamot and experimental local Qwen 1.5B. YouTube, Twitch Live, and Niconico have separate switches.
 
-[Release notes](../releases/v0.68.1.md) · [Test results](../TEST_CHECKLIST.md)
+[Release notes](../releases/v0.68.7.md) · [Test results](../TEST_CHECKLIST.md)
+
+**v0.68.7** · Translations follow caption backgrounds, outlines, glows and offset shadows.
+
+**v0.68.5** · Wrapped dialogue is translated as a sentence. Chinese subtitles are then split at punctuation or word boundaries and revealed progressively.
+
+**v0.68.2** · Positioned YouTube captions keep their original animation. Translations appear next to each text block.
 
 **v0.68.1** · When YouTube captions match your target language, the extension shows one line and keeps the original timing of manual captions. OpenCC converts Simplified and Traditional Chinese locally, even on tracks labeled only “Chinese”. No translation requests are sent.
 

@@ -31,7 +31,13 @@ Extensión open-source para Firefox que convierte los subtítulos de YouTube en 
 - Con una transcripción completa, se traducen primero los próximos subtítulos 5 a 7 y luego se completan los anteriores que aún puedan mostrarse a tiempo.
 - El modo gratuito automático usa Google Dictionary y después MyMemory. Firefox de escritorio también ofrece Bergamot y Qwen 1.5B experimental. YouTube, Twitch Live y Niconico tienen interruptores independientes.
 
-[Notas de la versión](../releases/v0.68.1.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
+[Notas de la versión](../releases/v0.68.7.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
+
+**v0.68.7** · La traducción conserva el fondo, el contorno, el resplandor y las sombras de los subtítulos.
+
+**v0.68.5** · Las frases que ocupan varias líneas se traducen completas. El texto en chino se divide según la puntuación y los límites de las palabras y aparece progresivamente.
+
+**v0.68.2** · Los subtítulos especiales de YouTube conservan su posición y animación. La traducción aparece junto a cada bloque.
 
 **v0.68.1** · Si los subtítulos de YouTube coinciden con el idioma de destino, se muestra una sola línea y se respetan los cortes de los subtítulos manuales. OpenCC convierte entre chino simplificado y tradicional en el navegador, incluso en pistas que solo indican «chino». No se envían solicitudes de traducción.
 

@@ -9,7 +9,7 @@
 **原文和譯文上下對照，點一下字幕就能查單字、聽發音、收藏例句。**
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-安裝擴充功能-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
-[![原始碼版本](https://img.shields.io/badge/原始碼-v0.68.1-127B65)](docs/releases/v0.68.1.md)
+[![原始碼版本](https://img.shields.io/badge/原始碼-v0.68.7-127B65)](docs/releases/v0.68.7.md)
 [![License](https://img.shields.io/badge/License-MIT-38536B)](LICENSE)
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
@@ -19,6 +19,8 @@
 </div>
 
 ## 雙語字幕怎麼看
+
+**播放器的雙語按鈕是灰色？** 點一下查看提示。若總開關已關閉，從瀏覽器工具列打開外掛面板，開啟右上角的總開關，再確認 YouTube 的 CC 已開啟。
 
 打開 YouTube 的 **CC**，就能一邊聽原音，一邊對照原文和繁中翻譯。預設翻譯免 API 金鑰，**只需安裝 Firefox 外掛**。
 
@@ -31,7 +33,8 @@
 | **雙語對照** | 在「字幕」同時勾選「顯示原文」和「顯示翻譯」。練聽力時可只留原文，追劇時也能只看譯文。 |
 | **同語言只顯示一行** | YouTube 字幕與目標語言相同時，外掛保留手動字幕的原分段，跳過即時翻譯和批次預譯。 |
 | **簡繁轉換** | 目標選繁體中文時，簡體字幕會在瀏覽器內轉成繁體。只標示「中文」的字幕也適用，無須 API 金鑰或翻譯模型。 |
-| **自由拖曳** | 拖曳整張字幕卡，雙擊控制點可重設位置。字級、高度與最大寬度都能調整。 |
+| **特殊字幕** | YouTube 手動字幕有特殊位置或動畫時，保留原文特效，標籤與對白分開處理。跨行的同一句話先整句翻譯，再依中文語意分行。譯文跟著原文逐步出現，字色、底色、描邊與光暈也會隨原文變化。空間不足時移到上方或側邊。 |
+| **自由拖曳** | 一般字幕可拖曳整張字幕卡，雙擊控制點可重設位置。字級、高度與最大寬度都能調整。 |
 | **穩定分段** | 開啟「自動字幕穩定分段」，讓逐字出現的 CC 依時間整理成較完整的句子。 |
 | **批次預譯** | 跨語言觀看時，外掛取得字幕時間軸後會分批預譯後續句子。快轉時優先處理新位置附近的內容。 |
 
@@ -95,7 +98,7 @@
 **平常看有字幕的影片**　使用 Firefox 140 以上的桌面版，從 [Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)。首次開啟時，分別選擇介面語言與字幕目標語言。到 YouTube 播放影片，打開 **CC** 就能使用預設的免金鑰翻譯。
 
 <details>
-<summary>在 Firefox 暫時載入 v0.68.1 原始碼測試版</summary>
+<summary>在 Firefox 暫時載入 v0.68.7 原始碼測試版</summary>
 
 商店簽署版可能與這份原始碼不同。請下載並解壓縮整個專案。
 
@@ -103,7 +106,7 @@
 2. 選擇「載入暫時的附加元件」，點選專案根目錄的 [manifest.json](manifest.json)。
 3. 重新整理影片分頁。暫時安裝會在 Firefox 重啟後移除，測試時建議使用獨立設定檔。
 
-[v0.68.1 版本說明](docs/releases/v0.68.1.md) · [AI 字幕測試紀錄](docs/VOICE_TEST_0.68.md)
+[v0.68.7 版本說明](docs/releases/v0.68.7.md) · [AI 字幕測試紀錄](docs/VOICE_TEST_0.68.md)
 
 </details>
 
@@ -260,7 +263,7 @@
 
 ## 開發與測試
 
-[本版測試紀錄](docs/releases/v0.68.1.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
+[本版測試紀錄](docs/releases/v0.68.7.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
 
 ```bash
 node tests/translation-regression.cjs

@@ -105,6 +105,8 @@ function content(options = {}) {
     makeDisplayTranslationKey, getAdaptivePrefetchAheadMs, getStabilizedVisibleCaption, ensureTranscriptForCurrentVideo,
     resetTranscriptState, invalidateUpcomingPrefetch, installVideoEventListeners, installPageBridge, onSettingsChanged, scheduleCaptionRead, scheduleUpcomingPrefetch,
     updateSubtitleWait, getSubtitleWindow, getUpcomingCueTexts, translateCaption, shouldBlockOverlayBecauseNativeCaptionsOff,
+    styledColorRuns, styledTranslationLines, styledPlacement, styledTimeline, styledOutput, hasStyledWindows, readStyledBlocks,
+    paintStyledText, styledInk, videoRouteChanged,
     mergeManualCues, normalizeTranscriptCueWindows, joinTimedCaptionText, endsWithSegmentBoundary, buildStableSegmentsFromTokens,
     setBilingualModeEnabled, applyDisplayOnlySettingsChange, setVideo(video) { getVideoElement = () => video; } }; })();`);
   vm.runInContext(source, env.context, { filename: 'content.js' });
@@ -1566,6 +1568,217 @@ process.on('exit', () => {
     const shortGap = w([{ startMs: 0, endMs: 2000, text: 'a' }, { startMs: 2500, endMs: 4000, text: 'b' }]);
     assert.equal(shortGap[0].endMs, 2400);
     return { longGapEndMs: longGap[0].endMs, shortGapEndMs: shortGap[0].endMs };
+  });
+  await test('styled_track_deduplicates_outlines_and_preserves_short_frames', async () => {
+    const e = content({ transcript: true });
+    const events = [0, 0, 67, 67, 1500].map(tStartMs => ({
+      tStartMs, dDurationMs: 67, wpWinPosId: 1, segs: [{ utf8: '\u200b Title \u200b' }]
+    }));
+    const data = { events, wpWinPositions: [{}, { apPoint: 7, ahHorPos: 50, avVerPos: 62 }] };
+    e.mock.track = { baseUrl: 'https://www.youtube.com/api/timedtext?v=video-a&lang=en', languageCode: 'en' };
+    e.context.fetch = async () => ({ ok: true, json: async () => data });
+    await e.api.ensureTranscriptForCurrentVideo('');
+    assert.equal(e.api.state.styledTrack, true);
+    assert.deepEqual(Array.from(e.api.state.transcriptCues, c => [c.text, c.startMs, c.endMs]),
+      [['Title', 0, 134], ['Title', 1500, 1567]]);
+    assert.equal(e.api.hasStyledWindows({ events: [{ wpWinPosId: 1 }], wpWinPositions: [{}, { apPoint: 7, ahHorPos: 50, avVerPos: 100 }] }), false);
+  });
+  await test('styled_default_position_ink_and_short_dissolve_frames', async () => {
+    const e = content();
+    const pens = [{ etEdgeType: 3 }, { foForeAlpha: 0 }, { fcForeColor: 123, bcBackColor: 123, boBackAlpha: 254 }];
+    const events = [
+      { dDurationMs: 2000, segs: [{ utf8: 'Days wasted', pPenId: 0 }] },
+      { dDurationMs: 33, segs: [{ utf8: 'Days ', pPenId: 1 }, { utf8: 'w\u00a0\u00a0ed', pPenId: 0 }] },
+      { segs: [{ utf8: 'XXXXXXX', pPenId: 2 }] }
+    ];
+    assert.equal(e.api.hasStyledWindows({ pens, events }), true);
+    assert.deepEqual(Array.from(e.api.styledTimeline(events, pens), c => c.text), ['Days wasted']);
+  });
+  await test('styled_same_text_repaints_background_glow_and_stroke', async () => {
+    const e = content();
+    const node = { style: {} };
+    const style = { color: 'rgb(0, 0, 0)', backgroundColor: 'rgb(255, 255, 255)' };
+    const draw = () => e.api.paintStyledText(node, '有多少', { palette: [e.api.styledInk(style, {})] }, 1.5);
+    draw();
+    assert.equal(node.style.backgroundColor, style.backgroundColor);
+    style.backgroundColor = 'transparent';
+    style.textShadow = 'rgb(1, 100, 255) 0px 0px 2px, red -2px 1px 0px';
+    style.webkitTextStroke = '2px blue';
+    draw();
+    assert.equal(node.style.textShadow, 'rgb(1, 100, 255) 0px 0px 3px, red -3px 1.5px 0px');
+    assert.equal(node.style.webkitTextStroke, '3px blue');
+    assert.equal(node.style.backgroundColor, 'transparent');
+    delete style.textShadow;
+    delete style.webkitTextStroke;
+    draw();
+    assert.equal(node.style.textShadow, 'none');
+    assert.match(node.style.backgroundColor, /255,255,255/);
+  });
+  await test('styled_offset_layers_and_backdrop_follow_visible_text', async () => {
+    const e = content();
+    e.context.getComputedStyle = pen => pen.style;
+    const win = (textContent, left, color, backgroundColor) => {
+      const line = { textContent, style: { color, backgroundColor, fontSize: '20px' }, querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ left, right: left + 120, top: 10, bottom: 30, width: 120, height: 20 }) };
+      return { style: {}, querySelectorAll: () => [line] };
+    };
+    const boxes = e.api.readStyledBlocks({ querySelectorAll: () => [
+      win('XXXXXXX', 20, 'cyan', 'cyan'), win('Lyrics', 18, 'red'), win('Lyrics', 20, 'blue')
+    ] });
+    assert.equal(boxes.length, 1);
+    assert.equal(boxes[0].backing, 'cyan');
+    assert.equal(boxes[0].echoes[0], 'red -2px 0px');
+  });
+  await test('watch_url_updates_preserve_selection_until_video_changes', async () => {
+    const e = content();
+    e.context.location.href += '&t=40';
+    assert.equal(e.api.videoRouteChanged(), false);
+    e.context.location.href = 'https://www.youtube.com/watch?v=video-b';
+    assert.equal(e.api.videoRouteChanged(), true);
+    assert.equal(e.api.videoRouteChanged(), false);
+  });
+  await test('styled_caption_windows_keep_separate_blocks_and_collapse_shadow_layers', async () => {
+    const e = content();
+    e.context.getComputedStyle = () => ({ fontSize: '20px', color: 'rgba(255, 255, 255, 0.4)' });
+    const line = (textContent, y) => ({ textContent, querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ left: 40, right: 200, top: y, bottom: y + 20, width: 160, height: 20 }) });
+    const lines = [line('Label', 10), line('', 30), line('', 50), line('Two', 70), line('lines', 90)];
+    const win = { style: { textAlign: 'left' }, querySelectorAll: () => lines };
+    const blocks = e.api.readStyledBlocks({ querySelectorAll: () => [win, win] });
+    const cues = e.api.styledTimeline([{ segs: [{ utf8: 'Label\n\n\nTwo\nlines' }] }]);
+    assert.deepEqual(Array.from(blocks, b => b.text), ['Label', 'Two lines']);
+    assert.deepEqual(Array.from(cues, c => c.text), ['Label', 'Two lines']);
+    assert.equal(blocks[0].alpha, 0.4);
+    assert.equal(blocks[1].bottom, 110);
+  });
+  await test('styled_label_and_dialogue_use_independent_lines_and_cache_keys', async () => {
+    const e = content();
+    const cues = e.api.styledTimeline([{ tStartMs: 1000, dDurationMs: 2500,
+      segs: [{ utf8: '❤️<-SOUL!\n\n\n* See that heart?\nThat is your SOUL.' }] }]);
+    Object.assign(e.api.state, { styledTrack: true, transcriptCues: cues });
+    const requests = Array.from(e.api.getUpcomingCueTexts(), cue => cue.text);
+    assert.deepEqual(requests, ['soul!', 'See that heart?', 'That is your soul.']);
+    const lookup = text => ['靈魂！', '看到那顆心了嗎？', '那就是你的靈魂。'][requests.indexOf(text)];
+    const show = (index, n, native = true) => e.api.styledOutput(cues[index].lines, n, false, native, lookup).text;
+    const late = e.api.styledOutput(cues[1].lines, 100, false, true, key => key === requests[2] ? '第二行' : '');
+    assert.equal(late.text, '');
+    assert.equal(show(0, 100), '靈魂！');
+    assert.equal(show(0, 100, false), '❤️<-靈魂！');
+    assert.equal(show(1, 1), '');
+    assert.equal(show(1, 14), '* 看到那顆心了嗎？');
+    assert.equal(show(1, 100), '* 看到那顆心了嗎？\n那就是你的靈魂。');
+    assert.equal(show(1, 14), '* 看到那顆心了嗎？');
+  });
+  await test('styled_lyrics_translate_complete_phrases_and_keep_timing', async () => {
+    const e = content(), s = e.api.state;
+    s.transcriptTrackLang = 'en';
+    s.styledTrack = true;
+    const event = (utf8, tStartMs, dDurationMs = 400) => ({ segs: [{ utf8 }], tStartMs, dDurationMs });
+    s.transcriptCues = e.api.styledTimeline([
+      event('YOUR CRIES', 1000), event('FELL ON', 1400), event('DEAF EARS', 1800),
+      event('A FUTURE', 3000), event('A FUTURE TENS OF', 3400), event('A FUTURE TENS OF BILLIONS OF', 3800, 1500),
+      event('LIGHT-YEARS', 4200), event('LIGHT-YEARS AWAY', 4600, 700),
+      event('ABYSS\nIN THE\nWORLD!', 6000), event('USB', 7000)
+    ]);
+    const keys = Array.from(e.api.getUpcomingCueTexts(), cue => cue.text);
+    assert.deepEqual(keys, ['your cries fell on deaf ears', 'a future tens of billions of light-years away', 'abyss in the world!', 'USB']);
+    const show = i => {
+      const cue = s.transcriptCues[i];
+      return e.api.styledOutput(e.api.styledTranslationLines(cue), cue.lyricProgress, false, true,
+        () => '數百億光年以外的未來').text;
+    };
+    assert.equal(show(7), '數百億光年以外的未來');
+    assert.ok(show(3).length > 0 && show(3).length < show(7).length);
+    s.settings.targetLang = 'en';
+    const original = e.api.styledTranslationLines(s.transcriptCues[8]);
+    assert.equal(e.api.styledOutput(original, 100, true, false, () => assert.fail()).text, 'ABYSS\nIN THE\nWORLD!');
+  });
+  await test('styled_color_follows_short_flashes_without_splitting_graphemes', async () => {
+    const e = content();
+    const colors = Array(14).fill('white');
+    const paint = () => Array.from(e.api.styledColorRuns('我愛🌟家人', colors));
+    assert.equal(paint().length, 0);
+    colors[13] = 'gold';
+    assert.equal(paint().at(-1).color, 'gold');
+    colors[13] = 'white';
+    colors[0] = 'gold';
+    assert.equal(paint()[0].color, 'gold');
+    assert.equal(paint().map(r => r.text).join(''), '我愛🌟家人');
+    const runs = e.api.styledColorRuns('❤️你好', ['pink', 'white', 'white']);
+    assert.equal(runs[0].text, '❤️');
+  });
+  await test('styled_wrapped_sentence_translates_once_before_chinese_layout', async () => {
+    const e = content();
+    const input = 'Legends say that those\nwho climb the mountain\nnever return.';
+    const [cue] = e.api.styledTimeline([{ tStartMs: 1000, dDurationMs: 4000, segs: [{ utf8: input }] }]);
+    Object.assign(e.api.state, { styledTrack: true, transcriptCues: [cue] });
+    const sentence = input.replaceAll('\n', ' ');
+    assert.deepEqual(Array.from(e.api.getUpcomingCueTexts(), c => c.text), [sentence]);
+    const show = (visible, result = '傳說登此山者有去無回。') => e.api.styledOutput(cue.lines, visible, false, true,
+      key => { assert.equal(key, sentence); return result; });
+    assert.equal(show(100).text, '傳說登此山者\n有去無回。');
+    assert.equal(show(3).text.includes('有去無回'), false);
+    assert.equal(show(100, '有去無回。').text, '有去無回。');
+    assert.equal(show(100, '傳說那些爬上山的人永遠不會回來。').text, '傳說那些爬上山的人\n永遠不會回來。');
+    e.api.state.settings.targetLang = 'en';
+    assert.equal(e.api.styledOutput(cue.lines, 100, true, false, () => assert.fail()).text, input);
+  });
+  await test('styled_chinese_clause_order_and_speaker_boundaries', async () => {
+    const e = content();
+    const parse = utf8 => e.api.styledTimeline([{ segs: [{ utf8 }] }])[0].lines;
+    const lines = parse('* It grows stronger\nif you gain a lot of LV!');
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].text, 'It grows stronger if you gain a lot of LV!');
+    const show = n => e.api.styledOutput(lines, n, false, true, () => '如果您獲得大量 LV，它就會變得更強！').text;
+    assert.equal(show(100), '* 如果您獲得大量 LV，\n它就會變得更強！');
+    assert.equal(show(16), '* 如果您獲得大量 LV，');
+    for (const text of ['* First speaker\n* second speaker', 'Original work\n\nToby Fox',
+        'Audio\n@artist', 'What is LV?\nLove!', 'Disclaimer\nThis is a sample.']) {
+      assert.equal(parse(text).length, 2, text);
+    }
+  });
+  await test('styled_hidden_pens_hold_back_words_until_visible', async () => {
+    const e = content();
+    e.context.getComputedStyle = () => ({ fontSize: '20px', color: 'rgb(255, 255, 255)' });
+    const pens = [
+      { textContent: '* In ', style: {} },
+      { textContent: 'this ', style: { visibility: 'hidden' } },
+      { textContent: 'world', style: { color: 'rgba(0, 0, 0, 0)' } }
+    ];
+    const line = { textContent: '* In this world', querySelectorAll: () => pens,
+      getBoundingClientRect: () => ({ left: 0, right: 180, top: 40, bottom: 60, width: 180, height: 20 }) };
+    const player = { querySelectorAll: () => [{ style: {}, querySelectorAll: () => [line] }] };
+    const [cue] = e.api.styledTimeline([{ segs: [{ utf8: line.textContent }] }]);
+    const read = () => e.api.styledOutput(cue.lines, e.api.readStyledBlocks(player)[0].visible,
+      false, true, () => '在這個世界').text;
+    const first = read();
+    assert.ok(first.startsWith('* 在') && !first.includes('世界'));
+    pens[1].style.visibility = '';
+    assert.ok(read().length >= first.length && !read().includes('世界'));
+    pens[2].style.color = 'rgb(255, 255, 255)';
+    assert.equal(read(), '* 在這個世界');
+    pens[1].style.visibility = 'hidden';
+    pens[2].style.opacity = '0';
+    assert.equal(read(), first);
+  });
+  await test('styled_placement_avoids_edges_controls_and_adjacent_captions', async () => {
+    const place = content().api.styledPlacement;
+    for (const width of [320, 768, 1440]) {
+      const bounds = { left: 6, top: 5, right: width - 6, bottom: width * 0.5 };
+      for (const align of ['left', 'center', 'right']) {
+        const left = align === 'left' ? 6 : align === 'right' ? width - 96 : width / 2 - 45;
+        for (const top of [6, width / 4, bounds.bottom - 24]) {
+          const box = { left, top, right: left + 90, bottom: top + 22, align };
+          const pos = place(box, 150, 28, bounds, [box], false);
+          assert.ok(pos.left >= 6 && pos.right <= bounds.right && pos.top >= 5 && pos.bottom <= bounds.bottom);
+          assert.ok(pos.top >= box.bottom || pos.bottom <= box.top || pos.right <= box.left || pos.left >= box.right);
+        }
+      }
+    }
+    const box = { left: 200, right: 300, top: 100, bottom: 130, align: 'center' };
+    const pos = place(box, 100, 20, { left: 0, top: 0, right: 500, bottom: 300 },
+      [box, { ...box, top: 130, bottom: 170 }], false);
+    assert.equal(pos.bottom, 96);
   });
   await test('manual_chinese_track_preserves_cues_and_skips_all_providers', async () => {
     const e = content({ transcript: true, prefetch: true });

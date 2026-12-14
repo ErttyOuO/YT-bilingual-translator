@@ -636,12 +636,12 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
   }
 
   const siteSwitchLabels = {
-    'zh-TW': ['YouTube 雙語字幕', '開啟或關閉所有網站的翻譯', '請先開啟擴充功能的總開關'],
-    'zh-CN': ['YouTube 双语字幕', '开启或关闭所有网站的翻译', '请先开启扩展的总开关'],
-    en: ['YouTube bilingual subtitles', 'Turn translation on or off on all sites', 'Turn on the extension in its settings first'],
-    ja: ['YouTube バイリンガル字幕', 'すべてのサイトの翻訳をオンまたはオフ', '先に拡張機能の全体設定をオンにしてください'],
-    ko: ['YouTube 이중 언어 자막', '모든 사이트에서 번역 켜기 또는 끄기', '먼저 확장 프로그램 설정에서 전체 기능을 켜세요'],
-    es: ['Subtítulos bilingües de YouTube', 'Activar o desactivar la traducción en todos los sitios', 'Activa primero la extensión en sus ajustes']
+    'zh-TW': ['YouTube 雙語字幕', '開啟或關閉所有網站的翻譯', '雙語字幕總開關已關閉。請點瀏覽器工具列的外掛圖示，開啟面板右上角的總開關。'],
+    'zh-CN': ['YouTube 双语字幕', '开启或关闭所有网站的翻译', '双语字幕总开关已关闭。请点击浏览器工具栏的扩展图标，打开面板右上角的总开关。'],
+    en: ['YouTube bilingual subtitles', 'Turn translation on or off on all sites', 'Bilingual subtitles are off. Click the extension in your browser toolbar and turn on the switch at the top right.'],
+    ja: ['YouTube バイリンガル字幕', 'すべてのサイトの翻訳をオンまたはオフ', 'ブラウザーのツールバーで拡張機能を開き、右上のメインスイッチをオンにしてください。'],
+    ko: ['YouTube 이중 언어 자막', '모든 사이트에서 번역 켜기 또는 끄기', '브라우저 도구 모음에서 확장 프로그램을 열고 오른쪽 위의 전체 스위치를 켜세요.'],
+    es: ['Subtítulos bilingües de YouTube', 'Activar o desactivar la traducción en todos los sitios', 'Abre la extensión en la barra del navegador y activa el interruptor principal de la esquina superior derecha.']
   };
   for (const [lang, [youtubeEnabled, switchTitle, globalSwitchOff]] of Object.entries(siteSwitchLabels)) {
     Object.assign(MESSAGES[lang], { youtubeEnabled, switchTitle, globalSwitchOff });

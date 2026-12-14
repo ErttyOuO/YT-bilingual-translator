@@ -282,11 +282,11 @@
   color: #b3261e;
 }
 
-.ytbbi-hide-native-captions .ytp-caption-window-container,
-.ytbbi-hide-native-captions .ytp-caption-window-container *,
-.ytbbi-hide-native-captions .caption-window,
-.ytbbi-hide-native-captions .caption-window *,
-.ytbbi-hide-native-captions .ytp-caption-segment {
+.ytbbi-hide-native-captions:not(.ytbbi-native-art) .ytp-caption-window-container,
+.ytbbi-hide-native-captions:not(.ytbbi-native-art) .ytp-caption-window-container *,
+.ytbbi-hide-native-captions:not(.ytbbi-native-art) .caption-window,
+.ytbbi-hide-native-captions:not(.ytbbi-native-art) .caption-window *,
+.ytbbi-hide-native-captions:not(.ytbbi-native-art) .ytp-caption-segment {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -438,6 +438,25 @@ html.ytbbi-shorts-mode .ytbbi-popover {
 .ytbbi-overlay.ytbbi-dragging .ytbbi-card,
 .ytbbi-overlay.ytbbi-dragging .ytbbi-word {
   cursor: grabbing;
+}
+
+.ytbbi-switch-notice {
+  position: absolute;
+  z-index: 110;
+  left: 50%;
+  bottom: min(22%, 92px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  box-sizing: border-box;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgba(15, 18, 20, .94);
+  color: white;
+  font: 500 15px/1.5 system-ui, sans-serif;
+  white-space: normal;
+  text-align: center;
+  pointer-events: none;
 }
 
 /* v0.29 in-player bilingual subtitle toggle */
@@ -609,3 +628,41 @@ button.ytp-button.ytbbi-voice::after { display: none !important; }
   border: none;
 }
 .ytbbi-voice-setup button { color: white; background: #ffffff21; }
+
+.ytbbi-styled {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ytbbi-styled > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  box-sizing: border-box;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font: 600 18px/1.25 system-ui, sans-serif;
+  paint-order: stroke fill;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  display: grid;
+  grid-template: "line" auto / auto;
+}
+
+.ytbbi-styled > div::before {
+  content: attr(data-measure);
+  grid-area: line;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ytbbi-styled > div > span {
+  grid-area: line;
+  align-self: start;
+  box-decoration-break: clone;
+  border-radius: 4px;
+}

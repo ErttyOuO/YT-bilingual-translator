@@ -170,6 +170,7 @@
     transcriptVideoId: '',
     transcriptTrackLang: '',
     transcriptIsAuto: false,
+    styledTrack: false,
     currentStableCaptionKey: '',
     transcriptPrefetchingKeys: new Set(),
     transcriptPrefetchRetryAfter: new Map(),
@@ -556,15 +557,36 @@
     render: ({ original, translation }) => showOverlay({ original, translation, fromVoice: true })
   });
 
+  let switchNotice = null;
+  let switchNoticeTimer;
+  const clearSwitchNotice = () => {
+    clearTimeout(switchNoticeTimer);
+    switchNotice?.remove();
+    switchNotice = null;
+  };
+
+  const showSwitchNotice = () => {
+    const player = findPlayer();
+    if (!player) return;
+    clearSwitchNotice();
+    switchNotice = document.createElement('div');
+    switchNotice.className = 'ytbbi-switch-notice';
+    switchNotice.setAttribute('role', 'status');
+    switchNotice.textContent = t('globalSwitchOff');
+    player.append(switchNotice);
+    switchNoticeTimer = setTimeout(clearSwitchNotice, 4500);
+  };
+
   const updatePlayerToggleState = () => {
+    if (state.settings.enabled && switchNotice) clearSwitchNotice();
     const button = state.playerToggleButton;
     if (!button || !button.isConnected) return;
     const enabled = !voice?.active && !!isYouTubeBilingualEnabled();
     button.classList.toggle('ytbbi-player-toggle-on', enabled);
     button.classList.toggle('ytbbi-player-toggle-off', !enabled);
     button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    button.disabled = !state.settings.enabled;
-    button.title = button.disabled ? t('globalSwitchOff') : voice?.active ? t('voiceStop') : t(enabled ? 'playerToggleOnTitle' : 'playerToggleOffTitle');
+    // Keep the button interactive so it can explain why translation is off.
+    button.title = !state.settings.enabled ? t('globalSwitchOff') : voice?.active ? t('voiceStop') : t(enabled ? 'playerToggleOnTitle' : 'playerToggleOffTitle');
     button.setAttribute('aria-label', button.title);
   };
 
@@ -852,6 +874,7 @@
     state.overlayGeometryRaf = 0;
     if (state.playerToggleButton?.isConnected) state.playerToggleButton.remove();
     state.playerToggleButton = null;
+    clearSwitchNotice();
     clearShortsToggleHost();
     document.documentElement.classList.remove('ytbbi-shorts-mode', 'ytbbi-hide-native-captions');
   };
@@ -952,6 +975,7 @@
         event.preventDefault();
         event.stopPropagation();
         if (voice?.active) { voice.stop(); return; }
+        if (!state.settings.enabled) { showSwitchNotice(); return; }
         toggleBilingualMode().catch((error) => console.warn(`[${EXT_NAME}] Toggle failed.`, error));
       }, true);
       state.playerToggleButton = button;
@@ -1292,6 +1316,7 @@
   };
 
   const hideOverlay = (force = false) => {
+    clearStyledCaptions();
     if (!state.overlay) return;
     if (!force && (state.overlayInteractionActive || isOverlayStillInteracting())) {
       state.overlay.classList.add('ytbbi-visible');
@@ -1801,6 +1826,7 @@
     state.transcriptVideoId = '';
     state.transcriptTrackLang = '';
     state.transcriptIsAuto = false;
+    state.styledTrack = false;
     state.subtitleSkipUntilMs = 0;
     state.currentStableCaptionKey = '';
     state.transcriptPrefetchingKeys = new Set();
@@ -2056,6 +2082,567 @@
   );
 
   const getEventText = (event) => stripCaptionMarkup((event?.segs || []).map((seg) => seg.utf8 || '').join(''));
+
+  // Styled manual tracks can encode a single title as hundreds of overlapping
+  // outline/fade frames. Use JSON3 for translation planning only. YouTube owns
+  // the actual frame timing, original type and animated window positions.
+  const cleanStyledText = (text) => normalizeText(text.replace(/[\u200b\ufeff]/g, ''));
+  const hasStyledWindows = (data) => data?.events?.some(event => {
+    const pos = data.wpWinPositions?.[event.wpWinPosId];
+    const customInk = event.segs?.some(seg => {
+      const pen = data.pens?.[seg.pPenId];
+      return pen && (pen.etEdgeType || (pen.boBackAlpha > 0 && pen.bcBackColor > 0)
+        || (pen.fcForeColor != null && pen.fcForeColor !== 0xffffff && pen.foForeAlpha !== 0));
+    });
+    return !!customInk || !!pos && ((pos.apPoint ?? 7) !== 7 || (pos.ahHorPos ?? 50) !== 50
+      || (pos.avVerPos ?? 100) < 90 || event.segs?.some(s => s.utf8?.includes('\u200b')));
+  });
+
+  // Keep decorative markers out of the translation request.
+  const styledLine = (raw) => {
+    const source = cleanStyledText(raw);
+    const prefix = source.match(/^(?:\*\s+|[^\p{L}\p{N}]*?(?:<-+|←|◀)\s*)/u)?.[0] || '';
+    // Emphasis in dialogue is often mistaken for a technical acronym.
+    const text = source.slice(prefix.length).replace(/\b(?:SOUL|LOVE|DIE|BE|ANYONE|YOU|YOUR|WE|ARE|THE|NOT|YES|ALL|WHY|WHAT|HOW|KILL)\b/g,
+      word => word.toLowerCase());
+    return { source, prefix, text, label: /<-|←|◀/.test(prefix) };
+  };
+
+  const compactStyled = text => text.replace(/\s/g, '');
+  const styledWords = new Intl.Segmenter('zh-Hant', { granularity: 'word' });
+  // A manual line break is often just typesetting. Never join separate
+  // windows, speakers, credit entries, or a question with its answer.
+  const styledSentences = (block) => {
+    const sentences = [];
+    let previous;
+    for (const raw of block.split('\n')) {
+      const line = styledLine(raw);
+      if (!line.source) { previous = null; continue; }
+      const separate = line.prefix || /^(?:[-–—]\s|[@♪♫\[【"“]|https?:|[\w-]+\.\w{2,})/u.test(line.source);
+      if (previous && !previous.label && !separate && !endsWithSegmentBoundary(previous.source)
+          && !/[\]】]$|@/u.test(previous.source)
+          && (/^[\p{Ll}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(line.source)
+            || endsWithSoftBoundary(previous.source)
+            || (previous.source.includes(' ') && endsWithSegmentBoundary(line.source)))) {
+        previous.parts ??= [styledLine(previous.source)];
+        previous.parts.push(line);
+        previous.text = joinTimedCaptionText(previous.text, line.text);
+        previous.source = joinTimedCaptionText(previous.source, line.source);
+      } else {
+        previous = line;
+        sentences.push(line);
+      }
+    }
+    return sentences;
+  };
+
+  // Prefer a clause boundary over matching the English line count. A short
+  // translation can fit on one line; never split a word to fill a row.
+  const splitStyledChinese = (text, maxRows) => {
+    if (maxRows < 2 || text.length < 9 || !/\p{Script=Han}/u.test(text)) return [text];
+    const rows = [];
+    let rest = text;
+    while (rows.length + 1 < maxRows && rest.length >= 9) {
+      const remaining = Math.min(maxRows - rows.length, Math.max(2, Math.ceil(rest.length / 12)));
+      const ideal = rest.length / remaining;
+      let cut = 0, best = Infinity;
+      // Browser dictionaries differ. Also consider punctuation and explicit
+      // subject/predicate boundaries when the segmenter joins several words.
+      const candidates = new Set();
+      for (const part of styledWords.segment(rest)) if (part.isWordLike) candidates.add(part.index);
+      for (const match of rest.matchAll(/(?:[，。！？；：、,;:!?]|者(?=[有無會可不應需將能])|的人|人們|之后|之後)\s*/gu)) {
+        candidates.add(match.index + match[0].length);
+      }
+      for (const index of candidates) {
+        if (index < 3 || rest.length - index < 4) continue;
+        const left = rest.slice(0, index).trimEnd(), right = rest.slice(index);
+        if (/[（「『【的與和或把被在向對從將讓這那每個]$/u.test(left)
+            || /^[的了嗎呢吧著過]/u.test(right)) continue;
+        const clause = /[，。！？；：、,;:!?]$/u.test(left);
+        const phrase = /(?:者|的人|人們|之后|之後)$/u.test(left)
+          || /^(?:就|再也|永遠|不會|但是|可是|所以|才會|卻|便|而且)/u.test(right);
+        const score = Math.abs(index - ideal) - (clause ? 8 : phrase ? 5 : 0);
+        if (score < best) { best = score; cut = index; }
+      }
+      if (!cut || (rest.length <= 13 && best >= 0)) break;
+      rows.push(rest.slice(0, cut).trimEnd());
+      rest = rest.slice(cut).trimStart();
+    }
+    rows.push(rest);
+    return rows;
+  };
+
+  const styledRows = (line, same, lookup) => {
+    if (same) return (line.parts || [line]).map(part => ({ ...part, translated: localCaptionText(part.source) }));
+    const translated = lookup(line.text);
+    if (!translated || !line.parts) return [{ ...line, translated }];
+    if (line.layout?.translated === translated) return line.layout.rows;
+    const chunks = LANG.baseLanguage(getCaptionTargetLang()) === 'zh'
+      ? splitStyledChinese(translated, line.parts.length) : [translated];
+    const rows = chunks.map((chunk, index) => {
+      const boundary = i => Math.round(i * line.parts.length / chunks.length);
+      const source = line.parts.slice(boundary(index), boundary(index + 1))
+        .map(part => part.source).reduce(joinTimedCaptionText);
+      return { source, prefix: index === 0 ? line.prefix : '', translated: chunk };
+    });
+    line.layout = { translated, rows };
+    return rows;
+  };
+
+  const revealStyledLine = (source, visible, translation) => {
+    if (visible <= 0 || !translation) return '';
+    if (visible >= compactStyled(source).length) return translation;
+    // Map source word beats to target words. A short word such as "or"
+    // still gets a beat even when the previous word was much longer.
+    const words = source.split(/\s+/);
+    let beats = 0;
+    for (const word of words) {
+      if (visible <= 0) break;
+      beats += Math.min(1, visible / word.length);
+      visible -= word.length;
+    }
+    const units = [];
+    for (const part of styledWords.segment(translation)) {
+      if (part.isWordLike || !units.length) units.push(part.segment);
+      else units[units.length - 1] += part.segment;
+    }
+    // Keep the last word until the source line finishes, including on seek.
+    const count = Math.max(1, Math.min(units.length - 1,
+      Math.round(units.length * beats / words.length)));
+    return units.slice(0, count).join('').trimEnd();
+  };
+
+  const styledOutput = (lines, visible, same, native, lookup) => {
+    const rows = [];
+    const full = [];
+    let waitingForEarlierLine = false;
+    for (const line of lines.flatMap(item => styledRows(item, same, lookup))) {
+      const length = compactStyled(line.source).length;
+      const shown = Math.min(length, Math.max(visible, 0));
+      visible -= length;
+      const { translated } = line;
+      const prefix = same ? '' : line.prefix;
+      const bodySource = line.source.slice(prefix.length);
+      const duplicate = native && translated === bodySource;
+      // The original label already draws the icon and arrow.
+      const marker = native && line.label ? '' : prefix;
+      full.push(!duplicate && translated ? marker + translated : '');
+      // Independent requests can finish out of order after a seek.
+      if (!translated && shown > 0 && bodySource) waitingForEarlierLine = true;
+      const body = waitingForEarlierLine ? '' :
+        revealStyledLine(bodySource, shown - compactStyled(prefix).length, translated);
+      rows.push(!duplicate && body ? marker + body : '');
+    }
+    return { text: rows.join('\n').trim(), full: full.join('\n').trim() };
+  };
+
+  // Some lyric tracks encode one sentence as short, consecutive title
+  // cards. Keep their individual windows, but pretranslate the full phrase.
+  const prepareStyledLyrics = (cues) => {
+    let run = [];
+    const flush = () => {
+      if (!run.length) return;
+      let phrase = '', previous = '';
+      for (const cue of run) {
+        if (previous && cue.text.startsWith(previous + ' ')) {
+          phrase = phrase.slice(0, -previous.length);
+        } else if (phrase) phrase += ' ';
+        previous = cue.text;
+        phrase += previous;
+        cue.lyricProgress = compactStyled(phrase).length;
+      }
+      // Standalone short acronyms (e.g. USB, NASA) keep their spelling.
+      if (/[A-Z]{6,}/.test(phrase) || /\b(?:A|I|IN|ON|THE|OF|IS|MY|YOUR|TO|IT|AND|AT|FOR|WAS|BE)\b/.test(phrase)) {
+        const text = phrase.toLowerCase();
+        const lines = [{ source: phrase, prefix: '', text }];
+        for (const cue of run) cue.lyricLines = lines;
+      }
+      run = [];
+    };
+    for (const cue of cues) {
+      if (!/^[A-Z][A-Z '\u2019,!?.-]*$/.test(cue.text) || cue.lines.some(l => l.prefix)) {
+        flush();
+        continue;
+      }
+      const last = run.at(-1);
+      if (last) {
+        const gap = cue.startMs - last.endMs;
+        const continuation = /\b(?:OF|ON|THE|IN|TO|A|WAS|IS|AND)$/.test(last.text);
+        const overlappingTail = gap < 0 && continuation && cue.startMs > last.startMs
+          && cue.endMs <= last.endMs + 50;
+        if (gap > 100 || cue.startMs === last.startMs || (gap < -40 && !overlappingTail) || endsWithSegmentBoundary(last.text)
+            || (!continuation && last.endMs - last.startMs > 750)
+            || cue.startMs - run[0].startMs > 4500) flush();
+      }
+      run.push(cue);
+    }
+    flush();
+  };
+
+  const styledTranslationLines = cue => cue.lyricLines && LANG.baseLanguage(getCaptionTargetLang()) === 'zh'
+    && LANG.baseLanguage(getCaptionSourceLanguage()) === 'en' ? cue.lyricLines : cue.lines;
+
+  const styledTimeline = (events, pens = []) => {
+    const cues = [];
+    const recent = new Map();
+    for (const event of events) {
+      const startMs = Number(event.tStartMs || 0);
+      const endMs = startMs + Math.max(1, Number(event.dDurationMs || 0));
+      const raw = (event.segs || []).map(s => s.utf8 || '').join('').replace(/<[^>]+>/g, '').replace(/[\u200b\ufeff]/g, '');
+      // Short dissolve frames punch holes into the same line with non-breaking
+      // spaces and transparent letters. Never translate the damaged spelling.
+      if (event.dDurationMs <= 120 && /\u00a0{2,}/.test(raw)
+          && event.segs.some(s => pens[s.pPenId]?.foForeAlpha === 0)) continue;
+      for (const block of raw.split(/\n(?:[^\S\n]*\n){2,}/)) {
+        const text = cleanStyledText(block);
+        if (!text || (styledBackdrop(text) && event.segs.some(s => {
+          const pen = pens[s.pPenId];
+          return pen?.boBackAlpha > 0 && pen.fcForeColor === pen.bcBackColor;
+        })) || /^[,\\]+$/.test(text)) continue;
+        const last = recent.get(text);
+        if (last && startMs <= last.endMs + 100) {
+          last.endMs = Math.max(last.endMs, endMs);
+        } else {
+          const lines = styledSentences(block);
+          const cue = { text, lines, startMs, endMs, key: startMs + '|styled|' + text };
+          cues.push(cue);
+          recent.set(text, cue);
+        }
+      }
+    }
+    cues.sort((a, b) => a.startMs - b.startMs);
+    prepareStyledLyrics(cues);
+    return cues;
+  };
+
+  let styledLayer = null;
+  let styledObserver = null;
+  let styledMutations = null;
+  let styledFrame = 0;
+  const clearStyledCaptions = () => {
+    if (!styledLayer) return;
+    cancelAnimationFrame(styledFrame);
+    styledFrame = 0;
+    styledObserver.disconnect();
+    styledMutations.disconnect();
+    styledLayer.remove();
+    styledLayer = null;
+    document.documentElement.classList.remove('ytbbi-native-art');
+  };
+
+  // Project the changing foreground colors onto complete target graphemes.
+  // Sampling by relative position keeps the highlight in the same part of
+  // the line without breaking emoji, combining marks or punctuation.
+  const styledGraphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const styledColorRuns = (text, palette) => {
+    if (!palette.length || palette.every(color => color === palette[0])) return [];
+    const chars = Array.from(styledGraphemes.segment(text), part => part.segment);
+    const length = chars.filter(c => c.trim()).length;
+    if (!length) return [];
+    const samples = Array.from({ length }, (_, i) => palette[Math.floor((i + 0.5) * palette.length / length)]);
+    // A one-letter flash can fall between two sample points in a shorter
+    // translation. Keep at least one accent at the corresponding position.
+    if (samples.every(color => color === samples[0])) {
+      const accents = palette.map((_, i) => i).filter(i => palette[i] !== samples[0]);
+      const at = accents[Math.floor(accents.length / 2)];
+      samples[Math.floor(at * length / palette.length)] = palette[at];
+    }
+    let i = 0;
+    const runs = [];
+    for (const char of chars) {
+      const color = char.trim() ? samples[i++] : runs.at(-1)?.color || samples[0];
+      if (runs.at(-1)?.color === color) runs.at(-1).text += char;
+      else runs.push({ text: char, color });
+    }
+    return runs;
+  };
+
+  const hasInk = color => color && color !== 'transparent' && !/^rgba\(.*,\s*0(?:\.0+)?\)$/.test(color);
+  const styledBackdrop = text => /^X{6,}$/.test(text);
+  const scaleStyledPixels = (value, ratio) => value.replace(/(-?[\d.]+)px/g, (_, n) => Number(n) * ratio + 'px');
+
+  // Read the final player styles, including repeated shadows (glow) and
+  // offset shadows (edges). Preserve foreground and background alpha separately.
+  const styledInk = (style, win) => ({
+    color: style.color,
+    backgroundColor: hasInk(style.backgroundColor) ? style.backgroundColor : win.backgroundColor || 'transparent',
+    textShadow: style.textShadow || 'none',
+    boxShadow: style.boxShadow || 'none',
+    webkitTextStroke: style.webkitTextStroke || '0px',
+    fontStyle: style.fontStyle || 'normal',
+    fontWeight: style.fontWeight || '600',
+    textDecorationLine: style.textDecorationLine || 'none'
+  });
+
+  const paintStyledText = (node, text, box, ratio) => {
+    const { palette, backing, echoes = [] } = box;
+    const runs = styledColorRuns(text, palette);
+    const key = JSON.stringify([text, palette[0], runs, backing, echoes, ratio]);
+    if (node.renderKey === key) return;
+    node.renderKey = key;
+    const apply = (span, ink) => {
+      const shadows = ink.textShadow === 'none' ? [] : [ink.textShadow];
+      shadows.push(...echoes);
+      let backgroundColor = hasInk(ink.backgroundColor) ? ink.backgroundColor : backing || 'transparent';
+      if (!hasInk(backgroundColor) && !shadows.length && !parseFloat(ink.webkitTextStroke)) {
+        const [r, g, b] = ink.color.match(/[\d.]+/g)?.map(Number) || [];
+        backgroundColor = r * .299 + g * .587 + b * .114 < 120
+          ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.55)';
+      }
+      Object.assign(span.style, ink, { backgroundColor,
+        textShadow: scaleStyledPixels(shadows.join(', ') || 'none', ratio),
+        boxShadow: scaleStyledPixels(ink.boxShadow, ratio),
+        webkitTextStroke: scaleStyledPixels(ink.webkitTextStroke, ratio) });
+    };
+    if (!runs.length) {
+      apply(node, palette[0]);
+      node.textContent = text;
+      return;
+    }
+    node.removeAttribute('style');
+    node.replaceChildren(...runs.map(run => {
+      const span = document.createElement('span');
+      apply(span, run.color);
+      span.textContent = run.text;
+      return span;
+    }));
+  };
+
+  const readStyledBlocks = (player) => {
+    const blocks = [];
+    const inks = new Map();
+    for (const win of player.querySelectorAll('.ytp-caption-window-container .caption-window')) {
+      const windowStyle = getComputedStyle(win);
+      let group = null;
+      let blanks = 0;
+      const lines = win.querySelectorAll('.caption-visual-line');
+      for (const line of lines.length ? lines : [win]) {
+        const text = cleanStyledText(line.textContent);
+        if (!text) { blanks++; continue; }
+        const rect = line.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        // textContent includes all the future words. YouTube uses both
+        // transparent pens and visibility:hidden spans for progressive cues.
+        const pens = Array.from(line.querySelectorAll('.ytp-caption-segment'));
+        const shownPens = pens.filter(pen => pen.style.visibility !== 'hidden'
+          && pen.style.opacity !== '0' && !/^rgba\(.*,\s*0(?:\.0+)?\)$/.test(pen.style.color))
+          .filter(pen => cleanStyledText(pen.textContent));
+        const visibleText = pens.length ? shownPens.map(pen => pen.textContent).join('') : text;
+        const palette = (pens.length ? shownPens : [line]).flatMap(pen => {
+          const ink = styledInk(getComputedStyle(pen), windowStyle);
+          const key = JSON.stringify(ink);
+          if (!inks.has(key)) inks.set(key, ink);
+          return Array.from(compactStyled(cleanStyledText(pen.textContent)), () => inks.get(key));
+        });
+        const visible = compactStyled(cleanStyledText(visibleText)).length;
+        if (!group || blanks >= 2) {
+          const pen = shownPens[0] || pens.find(s => cleanStyledText(s.textContent)) || line;
+          const style = getComputedStyle(pen);
+          // A short label can share a window with a much wider dialogue.
+          const anchor = pens.length && styledLine(text).label ? pen.getBoundingClientRect() : rect;
+          group = { text, visible, palette, left: anchor.left, top: rect.top, right: anchor.right, bottom: rect.bottom,
+            align: win.style.textAlign || 'center', size: parseFloat(style.fontSize),
+            color: style.color, alpha: Number(style.color.match(/^rgba\(.*,\s*([\d.]+)\)$/)?.[1] ?? 1) };
+          blocks.push(group);
+        } else {
+          group.text += ' ' + text;
+          group.visible += visible;
+          group.palette.push(...palette);
+          group.bottom = rect.bottom;
+          group.left = Math.min(group.left, rect.left);
+          group.right = Math.max(group.right, rect.right);
+        }
+        blanks = 0;
+      }
+    }
+    // Solid X runs can form a separate coloured speech bubble behind the text.
+    const backdrops = blocks.filter(b => styledBackdrop(b.text) && hasInk(b.palette[0]?.backgroundColor)
+      && b.palette[0].color === b.palette[0].backgroundColor);
+    const distinct = [];
+    for (const box of blocks) {
+      if (!box.visible || !box.palette.length || backdrops.includes(box)) continue;
+      const layer = distinct.find(a => a.text === box.text
+        && Math.abs(a.left - box.left) < Math.max(6, box.size * 0.8)
+        && Math.abs(a.top - box.top) < Math.max(6, box.size * 0.4));
+      if (!layer) distinct.push(box);
+      else if (box.color !== layer.color || box.left !== layer.left || box.top !== layer.top) {
+        const offsets = layer.offsets || [];
+        offsets.push({ left: layer.left, top: layer.top, color: layer.color });
+        Object.assign(layer, box, { offsets });
+      }
+    }
+    for (const box of distinct) {
+      const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+      const bg = backdrops.find(b => b.left <= x && x <= b.right && b.top <= y && y <= b.bottom);
+      box.backing = bg?.palette[0].backgroundColor;
+      box.echoes = box.offsets?.map(o => o.color + ' ' + (o.left - box.left) + 'px ' + (o.top - box.top) + 'px');
+    }
+    return distinct;
+  };
+
+  const styledPlacement = (box, width, height, bounds, obstacles, replace) => {
+    const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+    const x = box.align === 'left' ? box.left : box.align === 'right' ? box.right - width
+      : (box.left + box.right - width) / 2;
+    const y = (box.top + box.bottom - height) / 2;
+    const below = [x, box.bottom + 4], above = [x, box.top - height - 4];
+    const sides = [[box.right + 8, y], [box.left - width - 8, y]];
+    const choices = box.label ? [...sides, above, below] : [below, above, ...sides];
+    if (replace) choices.unshift([x, y]);
+    let best;
+    for (const [px, py] of choices) {
+      const left = clamp(px, bounds.left, bounds.right - width);
+      const top = clamp(py, bounds.top, bounds.bottom - height);
+      const right = left + width, bottom = top + height;
+      const overlap = obstacles.reduce((sum, b) => sum
+        + Math.max(0, Math.min(right, b.right) - Math.max(left, b.left))
+        * Math.max(0, Math.min(bottom, b.bottom) - Math.max(top, b.top)), 0);
+      const score = overlap * 100 + Math.abs(left - px) + Math.abs(top - py);
+      if (!best || score < best.score) best = { left, top, right, bottom, score };
+      if (!score) break;
+    }
+    return best;
+  };
+
+  const drawStyledCaptions = () => {
+    styledFrame = 0;
+    if (!styledLayer?.isConnected) return;
+    const player = styledLayer.parentElement;
+    const same = isCaptionInTargetLanguage();
+    const { showOriginal, showTranslation, fontSize } = state.settings;
+    const native = showOriginal && !(same && showTranslation && LANG.chineseScript(getCaptionTargetLang()));
+    document.documentElement.classList.toggle('ytbbi-native-art', native);
+    // YouTube also renders language/settings notices in caption windows.
+    // Only translate text from this track, never transient player UI.
+    const blocks = [];
+    const now = getVideoCurrentMs();
+    for (const box of readStyledBlocks(player)) {
+      const cue = state.transcriptCues.find(c => c.startMs <= now + 160 && c.endMs >= now - 160
+        && compactStyled(c.text) === compactStyled(box.text));
+      if (!cue) continue;
+      // During a scatter effect several partial copies of one sentence can
+      // appear far apart. Retain a single readable translation on the fullest.
+      const partial = box.visible < compactStyled(box.text).length;
+      const prior = partial && blocks.find(b => b.cue === cue && b.partial && !cue.lyricLines);
+      if (prior) {
+        if (box.visible > prior.fragmentLength) {
+          Object.assign(prior, box, { fragmentLength: box.visible });
+        }
+        prior.visible = compactStyled(box.text).length;
+        continue;
+      }
+      box.cue = cue;
+      box.fragmentLength = box.visible;
+      box.partial = partial;
+      box.lines = styledTranslationLines(cue);
+      if (box.lines === cue.lyricLines) {
+        if (!box.visible) continue;
+        box.visible += cue.lyricProgress - compactStyled(cue.text).length;
+        const earlier = blocks.find(b => b.lines === box.lines);
+        if (earlier) {
+          earlier.visible = Math.max(earlier.visible, box.visible);
+          earlier.top = Math.min(earlier.top, box.top);
+          earlier.left = Math.min(earlier.left, box.left);
+          earlier.right = Math.max(earlier.right, box.right);
+          earlier.bottom = Math.max(earlier.bottom, box.bottom);
+          continue;
+        }
+      }
+      box.label = cue.lines.length === 1 && cue.lines[0].label;
+      blocks.push(box);
+    }
+    const visibleStyledTexts = blocks.flatMap(box => box.lines.map(line => line.text)).filter(Boolean);
+    // A seek can land on a very short cue. Never wait for an entire batch
+    // of future credits before requesting the currently visible dialogue.
+    if (!same && showTranslation && !state.subtitleWait) {
+      for (const text of new Set(visibleStyledTexts)) {
+        const key = 'styled|' + text;
+        if (getDisplayCachedTranslation(text) || state.displayTranslationInflight.has(makeDisplayTranslationKey(text))
+            || (state.transcriptPrefetchRetryAfter.get(key) || 0) > Date.now()) continue;
+        const generation = state.prefetchGeneration;
+        requestDisplayTranslation(text).then(scheduleStyledDraw).catch(() => {
+          if (generation === state.prefetchGeneration) schedulePrefetchRetry(key);
+        });
+      }
+    }
+    const area = styledLayer.getBoundingClientRect();
+    const bounds = { left: area.left + 6, right: area.right - 6, top: area.top + 5,
+      bottom: area.bottom - (player.classList.contains('ytp-autohide') ? 6 : Math.min(64, area.height * 0.16)) };
+    const occupied = native ? [...blocks] : [];
+    let count = 0;
+    for (const box of blocks) {
+      if (!showTranslation || (same && native)) continue;
+      const { text, full } = styledOutput(box.lines, box.visible, same, native, getDisplayCachedTranslation);
+      if (!text.trim()) continue;
+      let el = styledLayer.children[count++];
+      if (!el) {
+        el = document.createElement('div');
+        el.dir = 'auto';
+        el.append(document.createElement('span'));
+        styledLayer.append(el);
+      }
+      // Size to the finished lines so each new word doesn't move the anchor.
+      if (el.dataset.measure !== full) el.dataset.measure = full;
+      const size = Math.max(12, Math.min(area.height * 0.075, (box.size || 18) * fontSize / 18));
+      const maxWidth = Math.min(area.width - 16, Math.max(area.width * 0.45, (box.right - box.left) * 1.18));
+      paintStyledText(el.firstChild, text, box, size / (box.size || 18));
+      Object.assign(el.style, { fontSize: size + 'px', maxWidth: maxWidth + 'px', textAlign: box.align });
+      let pos = styledPlacement(box, el.offsetWidth, el.offsetHeight, bounds, occupied, !native);
+      // Long credits may need the full player width on narrow screens.
+      if (pos.score > 100 && maxWidth < area.width - 16) {
+        el.style.maxWidth = (area.width - 16) + 'px';
+        const wide = styledPlacement(box, el.offsetWidth, el.offsetHeight, bounds, occupied, !native);
+        if (wide.score < pos.score) pos = wide;
+        else el.style.maxWidth = maxWidth + 'px';
+      }
+      el.style.transform = 'translate(' + Math.round(pos.left - area.left) + 'px,' + Math.round(pos.top - area.top) + 'px)';
+      occupied.push(pos);
+    }
+    while (styledLayer.childElementCount > count) styledLayer.lastChild.remove();
+    if (styledLayer.captionRoot?.getAnimations?.({ subtree: true }).some(a => a.playState === 'running')) {
+      scheduleStyledDraw();
+    }
+  };
+
+  const scheduleStyledDraw = () => {
+    if (styledLayer && !styledFrame) styledFrame = requestAnimationFrame(drawStyledCaptions);
+  };
+
+  const showStyledCaptions = () => {
+    const player = findPlayer();
+    if (!player) return;
+    if (styledLayer?.parentElement !== player) {
+      clearCaptionDisplayState(true);
+      styledLayer = document.createElement('div');
+      styledLayer.className = 'ytbbi-styled';
+      markNoTranslate(styledLayer);
+      player.append(styledLayer);
+      styledObserver = new ResizeObserver(scheduleStyledDraw);
+      styledObserver.observe(player);
+      styledMutations = new MutationObserver(scheduleStyledDraw);
+    }
+    const container = player.querySelector('.ytp-caption-window-container');
+    if (container && styledLayer.captionRoot !== container) {
+      styledLayer.captionRoot = container;
+      styledMutations.disconnect();
+      styledMutations.observe(container, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    }
+    scheduleStyledDraw();
+    scheduleUpcomingPrefetch('');
+  };
+
+  const upcomingStyledCues = () => {
+    const now = getVideoCurrentMs();
+    const texts = new Map();
+    for (const cue of state.transcriptCues) {
+      if (cue.endMs < now || cue.startMs > now + 30000) continue;
+      if (!state.subtitleWait && cue.startMs <= now) continue;
+      for (const { text } of styledTranslationLines(cue)) {
+        if (text) texts.set(text, { text, startMs: cue.startMs, endMs: cue.endMs, key: 'styled|' + text });
+      }
+    }
+    return Array.from(texts.values()).filter(cue => canPrefetchCue(cue, Date.now())).slice(0, 6);
+  };
 
   const parseJson3Transcript = (data) => {
     const events = Array.isArray(data?.events) ? data.events : [];
@@ -2549,13 +3136,15 @@
       const trackName = normalizeText(track.name?.simpleText || track.name?.runs?.map((run) => run.text).join('') || '');
       const isAutoTrack = track.kind === 'asr' || /auto|自動|自動產生|automatic|generated|asr/i.test(`${trackName} ${fetched.format || ''}`);
       const trackLang = getTrackTranslationLanguage(track) || track.languageCode || trackParams.get('lang') || detected;
+      const styled = !isAutoTrack && hasStyledWindows(fetched.data);
       let segmented = rawCues;
       if (isAutoTrack && state.settings.stableAutoCaptions !== false) {
         segmented = (fetched.tokenSegments && fetched.tokenSegments.length >= 3) ? fetched.tokenSegments : mergeAutoGeneratedCues(rawCues);
-      } else if (!isAutoTrack && state.settings.mergeManualCaptions !== false && !isCaptionInTargetLanguage(trackLang)) {
+      } else if (!styled && !isAutoTrack && state.settings.mergeManualCaptions !== false && !isCaptionInTargetLanguage(trackLang)) {
         segmented = mergeManualCues(rawCues);
       }
-      const cues = normalizeTranscriptCueWindows(segmented);
+      const cues = styled ? styledTimeline(fetched.data.events, fetched.data.pens) : normalizeTranscriptCueWindows(segmented);
+      state.styledTrack = styled;
       state.transcriptKey = requestedKey;
       state.transcriptLoadingKey = '';
       state.transcriptLoadStartedAt = 0;
@@ -2950,6 +3539,7 @@
   };
 
   const getUpcomingCueTexts = () => {
+    if (state.styledTrack) return upcomingStyledCues();
     if (usesPriorityPrefetch()) return getPriorityUpcomingCues();
     const wait = state.subtitleWait;
     if (!wait) return [];
@@ -3050,6 +3640,7 @@
         }).then((response) => {
           if (requestTranscriptSeq !== state.transcriptSeq || requestVideoId !== getVideoId() || requestPrefetchGeneration !== state.prefetchGeneration) return;
           const settled = settlePrefetchResponse(upcomingCues, response);
+          if (state.styledTrack) scheduleStyledDraw();
           log('prefetch completed', settled.successCount, 'retry', settled.retryCount, response?.mode || '', texts[0]);
           const error = !settled.successCount && response?.errors?.[0]?.error;
           const status = error ? explainTranslationError(error) : '';
@@ -3094,7 +3685,9 @@
     for (let index = first; index >= 0 && index < state.transcriptCues.length; index += 1) {
       const cue = state.transcriptCues[index];
       if (cue.startMs > untilMs) break;
-      if (ready === total && getDisplayCachedTranslation(cue.text)) ready += 1;
+      const cached = cue.lines ? styledTranslationLines(cue).every(line => !line.text || getDisplayCachedTranslation(line.text))
+        : getDisplayCachedTranslation(cue.text);
+      if (ready === total && cached) ready += 1;
       total += 1;
     }
     return { ready, total };
@@ -3257,6 +3850,32 @@
     return captionConverters.get(script)(text);
   };
 
+  const requestDisplayTranslation = (original) => {
+    const cacheKey = makeDisplayTranslationKey(original);
+    const requestSettings = state.settings;
+    let promise = state.displayTranslationInflight.get(cacheKey);
+    if (!promise) {
+      promise = sendMessage({
+        type: 'YTBBI_TRANSLATE_TEXT',
+        youtubeSubtitle: true,
+        contextId: `${getVideoId()}|${state.prefetchGeneration}`,
+        text: original,
+        sourceLang: getCaptionSourceLanguage() || CAPTION_SOURCE_LANG,
+        targetLang: getCaptionTargetLang()
+      }).then((response) => {
+        if (!response || !response.ok) throw new Error(response?.error || 'Translation failed');
+        const translated = normalizeText(response.translatedText);
+        if (!translated) throw new Error('Translation returned empty text');
+        if (requestSettings === state.settings) cacheDisplayTranslation(original, translated, cacheKey);
+        return translated;
+      }).finally(() => {
+        if (state.displayTranslationInflight.get(cacheKey) === promise) state.displayTranslationInflight.delete(cacheKey);
+      });
+      state.displayTranslationInflight.set(cacheKey, promise);
+    }
+    return promise;
+  };
+
   const translateCaption = async (captionText, seq) => {
     const original = normalizeText(captionText);
     if (!original || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
@@ -3273,8 +3892,6 @@
       return;
     }
 
-    const cacheKey = makeDisplayTranslationKey(original);
-    const requestSettings = state.settings;
     const cached = getDisplayCachedTranslation(original);
     if (cached) {
       clearTimeout(state.translationStatusTimer);
@@ -3304,26 +3921,7 @@
       return;
     }
 
-    let promise = state.displayTranslationInflight.get(cacheKey);
-    if (!promise) {
-      promise = sendMessage({
-        type: 'YTBBI_TRANSLATE_TEXT',
-        youtubeSubtitle: true,
-        contextId: `${getVideoId()}|${state.prefetchGeneration}`,
-        text: original,
-        sourceLang: getCaptionSourceLanguage() || CAPTION_SOURCE_LANG,
-        targetLang: getCaptionTargetLang()
-      }).then((response) => {
-        if (!response || !response.ok) throw new Error(response?.error || 'Translation failed');
-        const translated = normalizeText(response.translatedText);
-        if (!translated) throw new Error('Translation returned empty text');
-        if (requestSettings === state.settings) cacheDisplayTranslation(original, translated, cacheKey);
-        return translated;
-      }).finally(() => {
-        if (state.displayTranslationInflight.get(cacheKey) === promise) state.displayTranslationInflight.delete(cacheKey);
-      });
-      state.displayTranslationInflight.set(cacheKey, promise);
-    }
+    const promise = requestDisplayTranslation(original);
 
     // Do not flash “Translating…” for requests that will usually resolve from
     // background cache/prefetch in a few milliseconds. Show the status only if
@@ -3403,6 +4001,14 @@
       return;
     }
 
+    if (state.styledTrack && isNativeCaptionActive()) {
+      ensureTranscriptForCurrentVideo('').catch(error => log('styled track refresh failed', error));
+      if (state.styledTrack) {
+        showStyledCaptions();
+        return;
+      }
+    }
+    clearStyledCaptions();
     const nowMsForPauseGuard = getVideoCurrentMs();
     if (isVideoPaused() && state.lastCaptionText && Math.abs(nowMsForPauseGuard - state.lastHandledVideoTimeMs) < 140) {
       // When a video is paused, YouTube may still mutate caption DOM or our
@@ -3754,6 +4360,17 @@
     return true;
   };
 
+  // YouTube updates query parameters during playback. Dropping the selected
+  // track here makes language detection switch tracks on every lyric change.
+  const videoRouteChanged = () => {
+    if (location.href === state.lastUrl) return false;
+    const previous = new URL(state.lastUrl);
+    state.lastUrl = location.href;
+    const current = new URL(state.lastUrl);
+    return previous.pathname !== current.pathname || !getVideoId()
+      || previous.searchParams.get('v') !== current.searchParams.get('v');
+  };
+
   const startObserver = () => {
     if (state.observer) state.observer.disconnect();
 
@@ -3762,9 +4379,8 @@
       let captionChanged = false;
       let controlsChanged = false;
 
-      if (location.href !== state.lastUrl) {
+      if (videoRouteChanged()) {
         routeChanged = true;
-        state.lastUrl = location.href;
         state.lastCaptionText = '';
         state.lastTranslatedText = '';
         state.requestSeq += 1;
@@ -3803,7 +4419,10 @@
 
       if (routeChanged || controlsChanged) schedulePlayerToggleEnsure(routeChanged ? 100 : 450);
       if (routeChanged) refreshPagePlayerDataSoon();
-      if (captionChanged) scheduleCaptionRead();
+      if (captionChanged) {
+        scheduleStyledDraw();
+        scheduleCaptionRead();
+      }
     });
 
     state.observer.observe(document.body, {
@@ -3818,9 +4437,8 @@
   const startRouteWatcher = () => {
     clearInterval(state.routeTimer);
     state.routeTimer = setInterval(() => {
-      if (location.href !== state.lastUrl) {
+      if (videoRouteChanged()) {
         log('YouTube route changed:', location.href);
-        state.lastUrl = location.href;
         state.lastCaptionText = '';
         state.lastTranslatedText = '';
         state.requestSeq += 1;

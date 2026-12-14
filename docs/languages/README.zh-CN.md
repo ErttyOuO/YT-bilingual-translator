@@ -31,7 +31,13 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 - 有完整字幕时间轴时，所有 YouTube 翻译来源都先翻还没开始的第 5～7 句，再补上来得及显示的字幕。
 - 自动免费依次使用 Google Dictionary 和 MyMemory。桌面 Firefox 也提供 Bergamot 和实验性的本地 Qwen 1.5B。YouTube、Twitch Live 和 Niconico 各自有独立开关。
 
-[版本说明](../releases/v0.68.1.md) · [测试记录](../TEST_CHECKLIST.md)
+[版本说明](../releases/v0.68.7.md) · [测试记录](../TEST_CHECKLIST.md)
+
+**v0.68.7** · 译文跟随原字幕切换底色、描边、光晕和偏移阴影。
+
+**v0.68.5** · 特殊字幕中跨行的同一句话先整句翻译，再按中文标点和词语重新分行，跟随原文逐步显示。
+
+**v0.68.2** · 保留 YouTube 特殊字幕的原始位置和动画，译文跟随各个文字区块。
 
 **v0.68.1** · YouTube 字幕与目标语言相同时，只显示一行，保留手动字幕的原始分段。即使字幕只标为“中文”，OpenCC 也会在浏览器内完成简繁转换，无需调用翻译服务。
 
