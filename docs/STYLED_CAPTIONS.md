@@ -2,7 +2,7 @@
 
 [回到 README](../README.md#特殊字幕實例) · [音樂錄影帶](#音樂錄影帶) · [動畫對白](#動畫對白)
 
-這五張截圖來自 Firefox 外掛測試版。點選時間可以回到原片對照，播放時請開啟英文 CC。繁中譯文由外掛顯示，實際用字與位置會受翻譯服務和播放器大小影響。
+這段 GIF 和五張截圖來自 Firefox 外掛測試版。點選時間可以回到原片對照，播放時請開啟英文 CC。繁中譯文由外掛顯示，實際用字與位置會受翻譯服務和播放器大小影響。
 
 ## 音樂錄影帶
 
@@ -30,6 +30,14 @@
 
 **UNDERTALE FAN ANIMATION · 第 1 話「おちてきた子」（非公式）** · [YouTube 原片](https://www.youtube.com/watch?v=hggX3ujcOBM)
 
+### 雙語字幕動態展示
+
+[從原片 4:18 開始看](https://www.youtube.com/watch?v=hggX3ujcOBM&t=258s) · [直接播放 GIF（8 秒，27.8 MB）](https://raw.githubusercontent.com/ErttyOuO/YT-bilingual-translator/main/docs/assets/styled-captions/undertale-dialogue.gif)
+
+留意對話框上方的紅色愛心。標籤「靈魂！」出現在英文旁邊，下方的繁中對白則隨英文逐步顯示。下一個對話框移到畫面左下方時，譯文也跟著移動。
+
+![動圖展示紅色靈魂標籤與中英文對白分開顯示，接著對話框移至左下方](assets/styled-captions/undertale-dialogue.gif)
+
 ### 對話框中的字色 · [5:06](https://www.youtube.com/watch?v=hggX3ujcOBM&t=306s)
 
 日文是動畫畫面的一部分。英文 CC 和繁中譯文都靠近上方的對話框，兩者採用相近的粉紅色。
@@ -44,6 +52,6 @@
 
 ---
 
-截圖由使用者提供，供外掛功能展示。原片、音樂、角色與字幕的權利歸各自權利人所有。
+動圖與截圖由使用者提供，供外掛功能展示。原片、音樂、角色與字幕的權利歸各自權利人所有。
 
 [回到專案首頁](../README.md)

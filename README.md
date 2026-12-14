@@ -72,7 +72,7 @@
 
 [![Firefox 測試版實際畫面，淡金色的「某物」位於發光的英文大字上方](docs/assets/styled-captions/eve-gold.png)](docs/STYLED_CAPTIONS.md)
 
-**[查看全部 5 張實例 →](docs/STYLED_CAPTIONS.md)**　彩色重影、雙語歌詞、動畫對白與滿版特效字
+**[觀看 8 秒字幕動圖 →](docs/STYLED_CAPTIONS.md#雙語字幕動態展示)** · [查看 5 張實例截圖](docs/STYLED_CAPTIONS.md)
 
 <sub>Firefox 測試版展示，商店版功能可能不同。影片畫面取自 Eve 的 YouTube 音樂錄影帶。</sub>
 

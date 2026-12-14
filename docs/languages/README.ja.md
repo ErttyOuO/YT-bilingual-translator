@@ -23,7 +23,7 @@ YouTube の字幕を「原文字幕 + 選択した目標言語への翻訳 + 単
 
 [3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
 
-[特殊字幕の表示例 · テスト版のスクリーンショット5枚](../STYLED_CAPTIONS.md)
+[特殊字幕の表示例 · テスト版のスクリーンショット5枚](../STYLED_CAPTIONS.md) · [8秒のGIFを見る](../STYLED_CAPTIONS.md#雙語字幕動態展示)
 
 ## CC の使い方
 

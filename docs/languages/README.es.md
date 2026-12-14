@@ -23,7 +23,7 @@ Extensión open-source para Firefox que convierte los subtítulos de YouTube en 
 
 [3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
 
-[Subtítulos especiales · 5 capturas de la versión de prueba](../STYLED_CAPTIONS.md)
+[Subtítulos especiales · 5 capturas de la versión de prueba](../STYLED_CAPTIONS.md) · [Ver el GIF de 8 segundos](../STYLED_CAPTIONS.md#雙語字幕動態展示)
 
 ## Uso de subtítulos CC
 

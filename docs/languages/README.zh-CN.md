@@ -23,7 +23,7 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 
 [3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
 
-[特殊字幕实拍 · 测试版 5 张截图](../STYLED_CAPTIONS.md)
+[特殊字幕实拍 · 测试版 5 张截图](../STYLED_CAPTIONS.md) · [观看 8 秒动图](../STYLED_CAPTIONS.md#雙語字幕動態展示)
 
 ## 使用 CC 字幕
 

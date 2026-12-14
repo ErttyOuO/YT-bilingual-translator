@@ -23,7 +23,7 @@ YouTube 자막을 원문 자막, 선택한 대상 언어 번역, 단어 학습 �
 
 [3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
 
-[특수 자막 예시 · 테스트 버전 스크린샷 5장](../STYLED_CAPTIONS.md)
+[특수 자막 예시 · 테스트 버전 스크린샷 5장](../STYLED_CAPTIONS.md) · [8초 GIF 보기](../STYLED_CAPTIONS.md#雙語字幕動態展示)
 
 ## CC 사용 방법
 

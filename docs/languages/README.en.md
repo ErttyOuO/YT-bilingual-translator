@@ -23,7 +23,7 @@ A Firefox-first open-source browser extension for YouTube bilingual subtitles an
 
 [3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
 
-[Special captions in action · 5 screenshots from the test build](../STYLED_CAPTIONS.md)
+[Special captions in action · 5 screenshots from the test build](../STYLED_CAPTIONS.md) · [Watch the 8-second GIF](../STYLED_CAPTIONS.md#雙語字幕動態展示)
 
 ## Using CC
 
