@@ -8,24 +8,6 @@ A Firefox-first open-source browser extension for YouTube bilingual subtitles an
 
 ![Interface preview](../assets/cover.svg)
 
-## v0.68.0 · AI captions
-
-YouTube turns off native CC while AI is active and restores it when you stop. On-demand videos can use buffered audio to prepare captions ahead of playback. Live streams update as people speak.
-
-In the AI captions tab, enable YouTube or Twitch Live, then click AI in the player. Both buttons are hidden by default.
-
-[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
-
-On Windows x64, choose CPU Lite (2 GiB free) or NVIDIA Lite Boost (4 GiB free). Reopen the installer to switch editions or remove the Windows files. Removing the extension leaves them on disk.
-
-## Using CC
-
-- Turning YouTube CC off cancels queued subtitle translations for that tab. A failed request already sent stops without retries or fallbacks. Turning CC on resumes prefetch from the current position.
-- With a full transcript, all YouTube translation providers prepare upcoming captions 5–7 first, then fill in earlier captions that can still be shown.
-- Auto Free uses Google Dictionary, then MyMemory. Desktop Firefox also offers Bergamot and experimental local Qwen 1.5B. YouTube, Twitch Live, and Niconico have separate switches.
-
-[Release notes](../releases/v0.63.0.md) · [Test results](../TEST_CHECKLIST.md)
-
 ## What it does
 
 - Shows original YouTube captions and a user-selected target-language translation together.
@@ -36,6 +18,30 @@ On Windows x64, choose CPU Lite (2 GiB free) or NVIDIA Lite Boost (4 GiB free). 
 - Provides interactive English word cards with EN-EN and EN-ZH explanations.
 - Saves vocabulary locally and exports it as JSON.
 - Supports draggable subtitle position per video.
+
+![YouTube · English CC + 繁體中文](../assets/youtube-calculus.png)
+
+[3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
+
+## Using CC
+
+- Turning YouTube CC off cancels queued subtitle translations for that tab. A failed request already sent stops without retries or fallbacks. Turning CC on resumes prefetch from the current position.
+- With a full transcript, all YouTube translation providers prepare upcoming captions 5–7 first, then fill in earlier captions that can still be shown.
+- Auto Free uses Google Dictionary, then MyMemory. Desktop Firefox also offers Bergamot and experimental local Qwen 1.5B. YouTube, Twitch Live, and Niconico have separate switches.
+
+[Release notes](../releases/v0.68.1.md) · [Test results](../TEST_CHECKLIST.md)
+
+**v0.68.1** · When YouTube captions match your target language, the extension shows one line and keeps the original timing of manual captions. OpenCC converts Simplified and Traditional Chinese locally, even on tracks labeled only “Chinese”. No translation requests are sent.
+
+## v0.68.0 · AI captions
+
+YouTube turns off native CC while AI is active and restores it when you stop. On-demand videos can use buffered audio to prepare captions ahead of playback. Live streams update as people speak.
+
+In the AI captions tab, enable YouTube or Twitch Live, then click AI in the player. Both buttons are hidden by default.
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+On Windows x64, choose CPU Lite (2 GiB free) or NVIDIA Lite Boost (4 GiB free). Reopen the installer to switch editions or remove the Windows files. Removing the extension leaves them on disk.
 
 ## Firefox installation for testing
 

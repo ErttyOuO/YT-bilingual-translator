@@ -8,24 +8,6 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 
 ![界面预览](../assets/cover.svg)
 
-## v0.68.0 · AI 字幕
-
-开启 AI 时会暂时关闭 YouTube 原生 CC，停止后恢复。点播视频可利用已缓冲的音频提前生成字幕，直播则随说话内容实时更新。
-
-在“AI 字幕”页分别启用 YouTube 或 Twitch 直播，点击播放器 AI 才开始识别。两个按钮默认隐藏。
-
-[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
-
-Windows x64 可选 Lite（CPU，预留 2 GiB）或 Lite Boost（NVIDIA，预留 4 GiB）。重新运行安装程序可切换版本或完整移除。卸载扩展不会删除本机模型。
-
-## 使用 CC 字幕
-
-- 关闭 YouTube CC 会取消当前标签页排队的字幕翻译。已经发送的请求失败后停止重试与备用翻译。重新打开 CC 会从当前进度恢复预译。
-- 有完整字幕时间轴时，所有 YouTube 翻译来源都先翻还没开始的第 5～7 句，再补上来得及显示的字幕。
-- 自动免费依次使用 Google Dictionary 和 MyMemory。桌面 Firefox 也提供 Bergamot 和实验性的本地 Qwen 1.5B。YouTube、Twitch Live 和 Niconico 各自有独立开关。
-
-[版本说明](../releases/v0.63.0.md) · [测试记录](../TEST_CHECKLIST.md)
-
 ## 主要功能
 
 - 同时显示 YouTube 原文字幕与所选目标语言翻译。
@@ -36,6 +18,30 @@ Windows x64 可选 Lite（CPU，预留 2 GiB）或 Lite Boost（NVIDIA，预留 
 - 英文单词卡支持英英、英中、例句和发音。
 - 本地单词本与 JSON 导出。
 - 每个视频可保存拖拽后的字幕位置。
+
+![YouTube · English CC + 繁體中文](../assets/youtube-calculus.png)
+
+[3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
+
+## 使用 CC 字幕
+
+- 关闭 YouTube CC 会取消当前标签页排队的字幕翻译。已经发送的请求失败后停止重试与备用翻译。重新打开 CC 会从当前进度恢复预译。
+- 有完整字幕时间轴时，所有 YouTube 翻译来源都先翻还没开始的第 5～7 句，再补上来得及显示的字幕。
+- 自动免费依次使用 Google Dictionary 和 MyMemory。桌面 Firefox 也提供 Bergamot 和实验性的本地 Qwen 1.5B。YouTube、Twitch Live 和 Niconico 各自有独立开关。
+
+[版本说明](../releases/v0.68.1.md) · [测试记录](../TEST_CHECKLIST.md)
+
+**v0.68.1** · YouTube 字幕与目标语言相同时，只显示一行，保留手动字幕的原始分段。即使字幕只标为“中文”，OpenCC 也会在浏览器内完成简繁转换，无需调用翻译服务。
+
+## v0.68.0 · AI 字幕
+
+开启 AI 时会暂时关闭 YouTube 原生 CC，停止后恢复。点播视频可利用已缓冲的音频提前生成字幕，直播则随说话内容实时更新。
+
+在“AI 字幕”页分别启用 YouTube 或 Twitch 直播，点击播放器 AI 才开始识别。两个按钮默认隐藏。
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+Windows x64 可选 Lite（CPU，预留 2 GiB）或 Lite Boost（NVIDIA，预留 4 GiB）。重新运行安装程序可切换版本或完整移除。卸载扩展不会删除本机模型。
 
 ## Firefox 测试安装
 

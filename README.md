@@ -4,36 +4,84 @@
 
 # YouTube 雙語字幕翻譯器
 
-**有 CC 就翻譯，沒有 CC 也能用本機 AI 聽影片、看雙語字幕。**
+**原文和譯文上下對照，點一下字幕就能查單字、聽發音、收藏例句。**
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-安裝擴充功能-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
-[![Windows AI](https://img.shields.io/badge/Windows-下載_AI_安裝程式-137A55?logo=windows)](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe)
-[![原始碼版本](https://img.shields.io/badge/原始碼-v0.68.0-127B65)](docs/releases/v0.68.0.md)
+[![原始碼版本](https://img.shields.io/badge/原始碼-v0.68.1-127B65)](docs/releases/v0.68.1.md)
 [![License](https://img.shields.io/badge/License-MIT-38536B)](LICENSE)
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
 
-[快速安裝](#安裝) · [Windows AI 安裝](#windows-ai-安裝) · [本機 AI 字幕](#本機-ai-字幕) · [預先緩衝](#預先緩衝與直播) · [模型管理](#模型管理) · [參考專案與致謝](#參考專案與致謝)
+[快速安裝](#安裝) · [雙語字幕](#雙語字幕怎麼看) · [單字學習](#從字幕學單字) · [翻譯服務](#選擇翻譯服務) · [支援平台](#字幕來源) · [選用 AI 字幕](#windows-ai-安裝) · [致謝](#參考專案與致謝)
 
 </div>
 
-> **v0.68.0 原始碼測試版**　YouTube 隨選影片支援提前辨識，直播則逐段更新。切換 AI 時會先關閉 YouTube 原生 CC，停止後還原。商店簽署版可能與這份原始碼不同。[查看更新與測試](docs/releases/v0.68.0.md)
+## 雙語字幕怎麼看
 
-| 你正在看什麼？ | 怎麼開始 | 需要 Windows AI？ |
-| --- | --- | :---: |
-| 有可用 CC 的影片 | 開啟 CC，選擇翻譯語言 | 不需要 |
-| 沒有 CC、字幕失準、只有音樂標記或偵測不到語言 | [安裝語音元件](#windows-ai-安裝)，在播放器點 **AI** | 需要 |
-| YouTube 或 Twitch 直播 | 有 CC 可直接翻譯，想自行辨識人聲時再開 AI | 選用 |
+打開 YouTube 的 **CC**，就能一邊聽原音，一邊對照原文和繁中翻譯。預設翻譯免 API 金鑰，**只需安裝 Firefox 外掛**。
+
+![YouTube 微積分課程實測，英文原文在上，繁體中文譯文在下，可查詢的英文單字帶有虛線](docs/assets/youtube-calculus.png)
+
+<sub>Firefox 外掛 v0.68.0 實測 · YouTube 英文 CC → 繁體中文 · 3Blue1Brown [The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s)</sub>
+
+| 功能 | 操作方式 |
+| --- | --- |
+| **雙語對照** | 在「字幕」同時勾選「顯示原文」和「顯示翻譯」。練聽力時可只留原文，追劇時也能只看譯文。 |
+| **同語言只顯示一行** | YouTube 字幕與目標語言相同時，外掛保留手動字幕的原分段，跳過即時翻譯和批次預譯。 |
+| **簡繁轉換** | 目標選繁體中文時，簡體字幕會在瀏覽器內轉成繁體。只標示「中文」的字幕也適用，無須 API 金鑰或翻譯模型。 |
+| **自由拖曳** | 拖曳整張字幕卡，雙擊控制點可重設位置。字級、高度與最大寬度都能調整。 |
+| **穩定分段** | 開啟「自動字幕穩定分段」，讓逐字出現的 CC 依時間整理成較完整的句子。 |
+| **批次預譯** | 跨語言觀看時，外掛取得字幕時間軸後會分批預譯後續句子。快轉時優先處理新位置附近的內容。 |
+
+<details>
+<summary>再看一個實例 · 神經網路課程中的雙語字幕</summary>
+
+![YouTube 神經網路課程實測，英文長句自動換行，繁中譯文在下方](docs/assets/youtube-network.png)
+
+<sub>3Blue1Brown · [But what is a neural network? · 0:15](https://www.youtube.com/watch?v=aircAruvnKk&t=15s)</sub>
+
+</details>
+
+## 從字幕學單字
+
+上面微積分課程的字幕裡有一句 **as broad as calculus**。點一下帶有虛線的英文單字 **broad**，就能在播放器裡查到它在這裡表示「範圍廣泛的」。
+
+![在 YouTube 英文字幕點擊 broad 後，單字卡直接浮現在播放器內](docs/assets/youtube-lookup.png)
+
+<p align="center"><img src="docs/assets/youtube-word-card.png" width="360" alt="broad 單字卡近照，包含音標、詞性、英文定義、繁中解釋、雙語例句、加入單字本與播放發音"></p>
+
+想聽讀音，按 **播放發音**。想留到以後複習，按 **加入單字本**，再到外掛的 **學習** 分頁查看收藏或匯出 JSON。不同單字可取得的釋義、例句和發音會有所不同。
+
+<sub>以上截圖取自 3Blue1Brown 的 YouTube 公開影片，影片著作權歸原作者。字幕使用原生 CC 和外掛的自動免費翻譯。單字卡為實際查詢結果。</sub>
+
+<details>
+<summary>查看字幕外觀與單字本設定</summary>
+
+<p align="center">
+  <img src="docs/assets/bilingual-subtitle.png" width="408" alt="字幕分頁，可分別勾選原文及翻譯，調整字幕大小、高度和最大寬度">
+  <img src="docs/assets/bilingual-learning.png" width="408" alt="學習分頁，單字本中有 horizon、glow 和英文例句">
+</p>
+
+<p align="center"><sub>Firefox 外掛面板 · 字幕顯示與外觀設定 / 互動查字與單字本（範例資料）</sub></p>
+
+</details>
 
 ## 安裝
 
 **平常看有字幕的影片**　使用 Firefox 140 以上的桌面版，從 [Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)。首次開啟時，分別選擇介面語言與字幕目標語言。到 YouTube 播放影片，打開 **CC** 就能使用預設的免金鑰翻譯。
 
-**想試用這份原始碼**　商店版和 GitHub 版的功能可能不同。要測試這一版，請下載並解壓縮整個專案。
+<details>
+<summary>在 Firefox 暫時載入 v0.68.1 原始碼測試版</summary>
+
+商店簽署版可能與這份原始碼不同。請下載並解壓縮整個專案。
 
 1. 在 Firefox 開啟 `about:debugging#/runtime/this-firefox`。
 2. 選擇「載入暫時的附加元件」，點選專案根目錄的 [manifest.json](manifest.json)。
 3. 重新整理影片分頁。暫時安裝會在 Firefox 重啟後移除，測試時建議使用獨立設定檔。
+
+[v0.68.1 版本說明](docs/releases/v0.68.1.md) · [AI 字幕測試紀錄](docs/VOICE_TEST_0.68.md)
+
+</details>
 
 ## 字幕來源
 
@@ -44,7 +92,30 @@
 | **Twitch Live** | 直播主提供 CC 時，外掛會讀取原生字幕並顯示翻譯。 |
 | **Niconico** | 在設定中開啟彈幕翻譯，可分別選取日文區和繁中區。 |
 
+## 選擇翻譯服務
+
+在「一般」選擇字幕目標語言，再到「翻譯」選擇服務。介面語言與字幕語言可分別設定。
+
+| 想做的事 | 建議設定 |
+| --- | --- |
+| 免金鑰開始使用 | 選「自動免費翻譯」，依序嘗試 Google Dictionary 和 MyMemory。查看[免費翻譯指南](docs/FREE_TRANSLATION_GUIDE.zh-TW.md)。 |
+| 字幕留在瀏覽器 | 選 Bergamot 並關閉雲端備援，或在支援 WebGPU 的電腦試用 Qwen 1.5B。首次使用需下載模型。 |
+| 使用自己的翻譯服務 | 可設定 Gemini、DeepL、Microsoft Translator、Google Cloud、LibreTranslate 等。[翻譯服務說明](docs/TRANSLATION_PROVIDERS.md) |
+
+[字幕同步、預取與批次設定](docs/USAGE.zh-TW.md) · [常見問題](docs/USAGE.zh-TW.md#常見問題) · [已知限制](docs/USAGE.zh-TW.md#已知限制)
+
+---
+
 ## Windows AI 安裝
+
+**選用功能**　影片沒有 CC、字幕只有音樂標記，或原本的字幕不準時，可以改用本機 AI 辨識人聲。AI 模式沿用字幕目標語言，使用自己的語音和翻譯模型。
+
+[![Windows AI](https://img.shields.io/badge/Windows-下載_AI_安裝程式-137A55?logo=windows)](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe)
+
+[播放器操作](#本機-ai-字幕) · [預先緩衝與直播](#預先緩衝與直播) · [切換與移除](#管理-windows-元件) · [模型管理](#模型管理)
+
+<details>
+<summary>第一次使用？展開 Windows 安裝步驟、硬體需求與下載容量</summary>
 
 **適用於 Windows x64。** 外掛負責播放器和字幕顯示，另裝的 Windows 元件負責語音辨識和翻譯。只需安裝一次，無須自己安裝 Python 或每次執行 `start.cmd`。
 
@@ -60,6 +131,8 @@
 兩版都由 CPU 執行 Cohere Transcribe 2.0 Nano 語音辨識。Lite Boost 以 NVIDIA CUDA 加速 PLaMo 3 Translate 0.8B 翻譯。[硬體門檻、切換與完整移除](windows/README.md)
 
 <p align="center"><img src="docs/assets/windows-setup.png" width="480" alt="Windows AI 安裝程式依硬體預選 Lite Boost"></p>
+
+</details>
 
 ## 本機 AI 字幕
 
@@ -105,19 +178,6 @@
 
 **停止與移除**　最後一個分頁停止辨識後會釋放模型程序。硬碟上的模型仍會保留，可從「AI 字幕 → 開啟安裝資料夾」查看。[完整移除步驟](windows/README.md#完整移除)
 
-## 翻譯與查字
-
-已有文字字幕時，在外掛的「翻譯」頁選擇服務。AI 語音模式使用自己的辨識與翻譯模型，只共用目標語言設定。
-
-| 想做的事 | 建議設定 |
-| --- | --- |
-| 免金鑰開始使用 | 選「自動免費翻譯」，依序嘗試 Google Dictionary 和 MyMemory。查看[免費翻譯指南](docs/FREE_TRANSLATION_GUIDE.zh-TW.md)。 |
-| 字幕留在瀏覽器 | 選 Bergamot 並關閉雲端備援，或在支援 WebGPU 的電腦試用 Qwen 1.5B。首次使用需下載模型。 |
-| 使用自己的翻譯服務 | 可設定 Gemini、DeepL、Microsoft Translator、Google Cloud、LibreTranslate 等。[翻譯服務說明](docs/TRANSLATION_PROVIDERS.md) |
-| 邊看邊學 | 拖曳字幕調整位置，點選原文單字查字典、聽發音或加入單字本。 |
-
-[字幕同步、預取與批次設定](docs/USAGE.zh-TW.md) · [常見問題](docs/USAGE.zh-TW.md#常見問題) · [已知限制](docs/USAGE.zh-TW.md#已知限制)
-
 ## 模型管理
 
 | 想清除的資料 | 位置與操作 |
@@ -161,6 +221,7 @@
 
 | 上游來源 | 本專案使用的檔案與授權紀錄 |
 | --- | --- |
+| [opencc-js](https://github.com/nk2028/opencc-js) | 1.4.2 用於 YouTube 字幕的本機簡繁轉換。[來源](vendor/opencc/README.md) · [MIT](vendor/opencc/LICENSE) · [字典授權](vendor/opencc/THIRD_PARTY_LICENSES.md) |
 | [Bergamot Translator](https://github.com/browsermt/bergamot-translator) | 0.4.9 的 Worker 和 WASM 用於瀏覽器內翻譯。[來源與校驗值](vendor/bergamot/README.md) · [MPL 2.0](vendor/bergamot/LICENSE) |
 | [WebLLM](https://github.com/mlc-ai/web-llm) 與 [MLC 預編譯模型程式庫](https://github.com/mlc-ai/binary-mlc-llm-libs) | WebLLM 0.2.73 和 WebGPU WASM 用於 Qwen 推論。[檔案與版本](vendor/qwen/README.md) · [WebLLM 授權](vendor/qwen/LICENSE-WebLLM.txt) |
 
@@ -175,7 +236,7 @@
 
 ## 開發與測試
 
-[本版測試紀錄](docs/releases/v0.68.0.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
+[本版測試紀錄](docs/releases/v0.68.1.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
 
 ```bash
 node tests/translation-regression.cjs

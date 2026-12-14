@@ -19,6 +19,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RUNTIME_FILES = [
     'manifest.json',
     'lang-codes.js',
+    'vendor/opencc/full.js',
+    'vendor/opencc/LICENSE',
+    'vendor/opencc/LICENSES/Apache-2.0.txt',
+    'vendor/opencc/THIRD_PARTY_LICENSES.md',
+    'vendor/opencc/README.md',
     'bergamot-engine.js',
     'qwen-engine.js',
     'qwen-worker.mjs',

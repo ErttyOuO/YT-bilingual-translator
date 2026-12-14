@@ -8,24 +8,6 @@ Extensión open-source para Firefox que convierte los subtítulos de YouTube en 
 
 ![Vista previa de la interfaz](../assets/cover.svg)
 
-## v0.68.0 · IA
-
-Al activar la IA, los subtítulos de YouTube se desactivan temporalmente y se restauran al detenerla. En vídeos bajo demanda se aprovecha el audio almacenado en búfer para preparar los subtítulos. En directo se actualizan al hablar.
-
-En la pestaña IA, activa YouTube o Twitch en directo y pulsa IA en el reproductor. Ambos botones están ocultos de forma predeterminada.
-
-[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
-
-En Windows x64 elige Lite (CPU, 2 GiB libres) o Lite Boost (NVIDIA, 4 GiB libres). Vuelve a ejecutar el instalador para cambiar de versión o eliminar los archivos locales. Desinstalar la extensión no los borra.
-
-## Uso de subtítulos CC
-
-- Al desactivar los subtítulos CC de YouTube, se cancelan las traducciones pendientes de esa pestaña. Si falla una solicitud ya enviada, se omiten los reintentos y las alternativas. Al volver a activar CC, la precarga se reanuda en la posición actual.
-- Con una transcripción completa, se traducen primero los próximos subtítulos 5 a 7 y luego se completan los anteriores que aún puedan mostrarse a tiempo.
-- El modo gratuito automático usa Google Dictionary y después MyMemory. Firefox de escritorio también ofrece Bergamot y Qwen 1.5B experimental. YouTube, Twitch Live y Niconico tienen interruptores independientes.
-
-[Notas de la versión](../releases/v0.63.0.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
-
 ## Funciones principales
 
 - Muestra subtítulos originales y la traducción al idioma de destino elegido por el usuario.
@@ -36,6 +18,30 @@ En Windows x64 elige Lite (CPU, 2 GiB libres) o Lite Boost (NVIDIA, 4 GiB libres
 - Tarjetas interactivas para vocabulario inglés con explicación EN-EN y EN-ZH.
 - Lista local de vocabulario con exportación JSON.
 - Posición de subtítulos arrastrable por video.
+
+![YouTube · English CC + 繁體中文](../assets/youtube-calculus.png)
+
+[3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
+
+## Uso de subtítulos CC
+
+- Al desactivar los subtítulos CC de YouTube, se cancelan las traducciones pendientes de esa pestaña. Si falla una solicitud ya enviada, se omiten los reintentos y las alternativas. Al volver a activar CC, la precarga se reanuda en la posición actual.
+- Con una transcripción completa, se traducen primero los próximos subtítulos 5 a 7 y luego se completan los anteriores que aún puedan mostrarse a tiempo.
+- El modo gratuito automático usa Google Dictionary y después MyMemory. Firefox de escritorio también ofrece Bergamot y Qwen 1.5B experimental. YouTube, Twitch Live y Niconico tienen interruptores independientes.
+
+[Notas de la versión](../releases/v0.68.1.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
+
+**v0.68.1** · Si los subtítulos de YouTube coinciden con el idioma de destino, se muestra una sola línea y se respetan los cortes de los subtítulos manuales. OpenCC convierte entre chino simplificado y tradicional en el navegador, incluso en pistas que solo indican «chino». No se envían solicitudes de traducción.
+
+## v0.68.0 · IA
+
+Al activar la IA, los subtítulos de YouTube se desactivan temporalmente y se restauran al detenerla. En vídeos bajo demanda se aprovecha el audio almacenado en búfer para preparar los subtítulos. En directo se actualizan al hablar.
+
+En la pestaña IA, activa YouTube o Twitch en directo y pulsa IA en el reproductor. Ambos botones están ocultos de forma predeterminada.
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+En Windows x64 elige Lite (CPU, 2 GiB libres) o Lite Boost (NVIDIA, 4 GiB libres). Vuelve a ejecutar el instalador para cambiar de versión o eliminar los archivos locales. Desinstalar la extensión no los borra.
 
 ## Instalación de prueba en Firefox
 

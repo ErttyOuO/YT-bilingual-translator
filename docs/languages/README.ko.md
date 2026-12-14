@@ -8,24 +8,6 @@ YouTube 자막을 원문 자막, 선택한 대상 언어 번역, 단어 학습 �
 
 ![인터페이스 미리보기](../assets/cover.svg)
 
-## v0.68.0 · AI 자막
-
-AI를 켜면 YouTube 기본 자막이 잠시 꺼지고, 중지하면 원래 상태로 돌아갑니다. 일반 영상에서는 버퍼에 저장된 오디오로 자막을 미리 생성하고, 라이브 방송에서는 말하는 내용에 따라 갱신합니다.
-
-AI 자막 탭에서 YouTube 또는 Twitch 라이브를 켜고 플레이어의 AI를 누르세요. 두 버튼은 기본적으로 숨겨집니다.
-
-[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
-
-Windows x64에서는 Lite(CPU, 여유 공간 2 GiB) 또는 Lite Boost(NVIDIA, 4 GiB)를 선택하세요. 전환 또는 삭제하려면 설치 프로그램을 다시 실행하세요. 확장 기능을 삭제해도 모델은 남습니다.
-
-## CC 사용 방법
-
-- YouTube CC를 끄면 해당 탭의 대기 중인 자막 번역을 취소합니다. 이미 보낸 요청이 실패하면 재시도나 대체 번역을 중단합니다. CC를 다시 켜면 현재 위치부터 미리 번역합니다.
-- 전체 자막 타임라인을 가져올 수 있으면 앞으로 나올 자막 중 5~7번째를 먼저 번역한 뒤, 표시할 시간이 남은 자막을 보충합니다.
-- 자동 무료 모드는 Google Dictionary와 MyMemory를 순서대로 사용합니다. 데스크톱 Firefox에서는 Bergamot과 실험 기능인 Qwen 1.5B도 선택할 수 있습니다. YouTube, Twitch Live, Niconico는 각각 켜고 끌 수 있습니다.
-
-[릴리스 정보](../releases/v0.63.0.md) · [테스트 결과](../TEST_CHECKLIST.md)
-
 ## 주요 기능
 
 - YouTube 원문 자막과 선택한 대상 언어 번역 동시 표시
@@ -36,6 +18,30 @@ Windows x64에서는 Lite(CPU, 여유 공간 2 GiB) 또는 Lite Boost(NVIDIA, 4 
 - 영어 단어 카드: 영영 / 영중 설명, 예문, 발음
 - 로컬 단어장 및 JSON 내보내기
 - 영상별 자막 위치 드래그 저장
+
+![YouTube · English CC + 繁體中文](../assets/youtube-calculus.png)
+
+[3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
+
+## CC 사용 방법
+
+- YouTube CC를 끄면 해당 탭의 대기 중인 자막 번역을 취소합니다. 이미 보낸 요청이 실패하면 재시도나 대체 번역을 중단합니다. CC를 다시 켜면 현재 위치부터 미리 번역합니다.
+- 전체 자막 타임라인을 가져올 수 있으면 앞으로 나올 자막 중 5~7번째를 먼저 번역한 뒤, 표시할 시간이 남은 자막을 보충합니다.
+- 자동 무료 모드는 Google Dictionary와 MyMemory를 순서대로 사용합니다. 데스크톱 Firefox에서는 Bergamot과 실험 기능인 Qwen 1.5B도 선택할 수 있습니다. YouTube, Twitch Live, Niconico는 각각 켜고 끌 수 있습니다.
+
+[릴리스 정보](../releases/v0.68.1.md) · [테스트 결과](../TEST_CHECKLIST.md)
+
+**v0.68.1** · YouTube 자막과 대상 언어가 같으면 수동 자막의 구간을 유지하고 한 줄만 표시합니다. 중국어로만 표시된 자막도 브라우저에서 OpenCC로 간체와 번체를 변환하며 번역 서비스에 요청을 보내지 않습니다.
+
+## v0.68.0 · AI 자막
+
+AI를 켜면 YouTube 기본 자막이 잠시 꺼지고, 중지하면 원래 상태로 돌아갑니다. 일반 영상에서는 버퍼에 저장된 오디오로 자막을 미리 생성하고, 라이브 방송에서는 말하는 내용에 따라 갱신합니다.
+
+AI 자막 탭에서 YouTube 또는 Twitch 라이브를 켜고 플레이어의 AI를 누르세요. 두 버튼은 기본적으로 숨겨집니다.
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+Windows x64에서는 Lite(CPU, 여유 공간 2 GiB) 또는 Lite Boost(NVIDIA, 4 GiB)를 선택하세요. 전환 또는 삭제하려면 설치 프로그램을 다시 실행하세요. 확장 기능을 삭제해도 모델은 남습니다.
 
 ## Firefox 테스트 설치
 

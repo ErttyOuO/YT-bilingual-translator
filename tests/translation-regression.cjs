@@ -1567,6 +1567,55 @@ process.on('exit', () => {
     assert.equal(shortGap[0].endMs, 2400);
     return { longGapEndMs: longGap[0].endMs, shortGapEndMs: shortGap[0].endMs };
   });
+  await test('manual_chinese_track_preserves_cues_and_skips_all_providers', async () => {
+    const e = content({ transcript: true, prefetch: true });
+    vm.runInContext(fs.readFileSync(path.join(repo, 'vendor/opencc/full.js'), 'utf8'), e.context);
+    const s = e.api.state;
+    s.transcriptCues = [];
+    e.mock.track = { baseUrl: 'https://www.youtube.com/api/timedtext?v=video-a&lang=zh', languageCode: 'zh' };
+    const lines = ['我每次把這一座島稍微弄綠之後', '我上面那一條進度條', '就会慢慢的增加。'];
+    e.context.fetch = async () => ({ ok: true, json: async () => ({ events: lines.map((utf8, i) => ({
+      tStartMs: 27000 + i * 1200, dDurationMs: 1200, segs: [{ utf8 }]
+    })) }) });
+    await e.api.ensureTranscriptForCurrentVideo('');
+    assert.deepEqual(Array.from(s.transcriptCues, c => c.text), lines);
+    for (const [i, expected] of [lines[0], lines[1], '就會慢慢的增加。'].entries()) {
+      e.mock.currentMs = 27500 + i * 1200;
+      e.api.handleCaptionChange();
+      await e.clock.advance(500);
+      e.api.handleCaptionChange();
+      assert.equal(e.mock.overlays.at(-1).original, expected);
+      assert.equal(e.mock.overlays.at(-1).translation, '');
+    }
+    s.settings.showOriginal = false;
+    s.transcriptTrackLang = 'zh-Hans';
+    await e.api.translateCaption('这座岛的进度条', 1);
+    assert.equal(e.mock.overlays.at(-1).translation, '這座島的進度條');
+    s.settings.targetLang = 'zh-CN';
+    s.transcriptTrackLang = 'zh-TW';
+    await e.api.translateCaption('這座島的進度條', 2);
+    assert.equal(e.mock.overlays.at(-1).translation, '这座岛的进度条');
+    assert.equal(e.mock.sends, 0);
+    return { cues: lines.length, requests: e.mock.sends };
+  });
+  await test('same_language_native_fallback_tracks_each_visible_line', async () => {
+    const e = content();
+    e.api.state.transcriptCues = [];
+    e.api.state.pageSelectedTrack = { languageCode: 'zh-TW' };
+    for (const text of ['非常的簡單', '就是']) {
+      e.mock.visibleText = text;
+      e.api.handleCaptionChange();
+      assert.equal(e.mock.overlays.at(-1).original, text);
+    }
+    assert.equal(e.mock.sends, 0);
+  });
+  await test('manual_unpunctuated_cues_stay_separate_for_translation', async () => {
+    const e = content();
+    const cues = ['那先來解釋一下我綠化的方式呢', '非常的簡單', '就是', '把地上的東西呢']
+      .map((text, i) => ({ text, startMs: i * 1000, endMs: (i + 1) * 1000 }));
+    assert.deepEqual(Array.from(e.api.mergeManualCues(cues)), cues);
+    return { cues: cues.length };
+  });
   await test('same_language_track_shows_original_without_request', async () => {
     const e = content();
     e.api.state.settings = { ...e.api.state.settings, targetLang: 'en' };

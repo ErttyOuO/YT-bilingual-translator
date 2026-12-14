@@ -8,24 +8,6 @@ YouTube の字幕を「原文字幕 + 選択した目標言語への翻訳 + 単
 
 ![インターフェースプレビュー](../assets/cover.svg)
 
-## v0.68.0 · AI 字幕
-
-AI を開始すると YouTube の字幕が一時的にオフになり、停止すると元に戻ります。通常の動画では読み込み済みの音声から字幕を先に生成し、ライブ配信では発話に合わせて更新します。
-
-「AI 字幕」で YouTube または Twitch ライブを有効にし、プレーヤーの AI を押します。両方のボタンは初期状態で非表示です。
-
-[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
-
-Windows x64 では Lite（CPU、空き 2 GiB）または Lite Boost（NVIDIA、空き 4 GiB）を選択します。切り替えや削除にはインストーラーを再実行してください。拡張機能の削除後もモデルは残ります。
-
-## CC の使い方
-
-- YouTube の CC をオフにすると、そのタブの翻訳待ちを取り消します。送信済みのリクエストが失敗しても、再試行や別サービスへの切り替えは行いません。CC をオンに戻すと、現在位置から先読みを再開します。
-- 字幕のタイムラインを取得できる場合は、これから表示される字幕の 5～7 番目を先に翻訳し、表示に間に合う字幕を補います。
-- 無料モードでは Google Dictionary、次に MyMemory を使用します。デスクトップ版 Firefox では Bergamot と実験的な Qwen 1.5B も選べます。YouTube、Twitch Live、Niconico は個別に切り替えられます。
-
-[更新内容](../releases/v0.63.0.md) · [テスト結果](../TEST_CHECKLIST.md)
-
 ## 主な機能
 
 - YouTube の原文字幕と選択した目標言語への翻訳を同時表示
@@ -36,6 +18,30 @@ Windows x64 では Lite（CPU、空き 2 GiB）または Lite Boost（NVIDIA、�
 - 英英・英中のインタラクティブ単語カード
 - ローカル単語帳と JSON エクスポート
 - 動画ごとに字幕位置をドラッグ保存
+
+![YouTube · English CC + 繁體中文](../assets/youtube-calculus.png)
+
+[3Blue1Brown · The essence of calculus · 0:31](https://www.youtube.com/watch?v=WUvTyaaNkzM&t=31s) · [broad · 🔎](../assets/youtube-lookup.png) · [broad · 📖](../assets/youtube-word-card.png)
+
+## CC の使い方
+
+- YouTube の CC をオフにすると、そのタブの翻訳待ちを取り消します。送信済みのリクエストが失敗しても、再試行や別サービスへの切り替えは行いません。CC をオンに戻すと、現在位置から先読みを再開します。
+- 字幕のタイムラインを取得できる場合は、これから表示される字幕の 5～7 番目を先に翻訳し、表示に間に合う字幕を補います。
+- 無料モードでは Google Dictionary、次に MyMemory を使用します。デスクトップ版 Firefox では Bergamot と実験的な Qwen 1.5B も選べます。YouTube、Twitch Live、Niconico は個別に切り替えられます。
+
+[更新内容](../releases/v0.68.1.md) · [テスト結果](../TEST_CHECKLIST.md)
+
+**v0.68.1** · YouTube の字幕と翻訳先の言語が同じ場合は、手動字幕の区切りを保ち、字幕を1行だけ表示します。「中国語」とだけ表示される字幕でも、簡体字と繁体字の変換はブラウザー内で OpenCC が行います。翻訳サービスには送信しません。
+
+## v0.68.0 · AI 字幕
+
+AI を開始すると YouTube の字幕が一時的にオフになり、停止すると元に戻ります。通常の動画では読み込み済みの音声から字幕を先に生成し、ライブ配信では発話に合わせて更新します。
+
+「AI 字幕」で YouTube または Twitch ライブを有効にし、プレーヤーの AI を押します。両方のボタンは初期状態で非表示です。
+
+[Windows · YTBI-Voice-Setup.exe](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe) · [Windows AI](../../windows/README.md)
+
+Windows x64 では Lite（CPU、空き 2 GiB）または Lite Boost（NVIDIA、空き 4 GiB）を選択します。切り替えや削除にはインストーラーを再実行してください。拡張機能の削除後もモデルは残ります。
 
 ## Firefox でのテスト方法
 

@@ -1,0 +1,1 @@
+Unmodified opencc-js 1.4.2 from https://registry.npmjs.org/opencc-js/-/opencc-js-1.4.2.tgz (dist/umd/full.js). Used locally for YouTube Chinese caption script conversion. See LICENSE and THIRD_PARTY_LICENSES.md.
