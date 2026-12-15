@@ -58,6 +58,7 @@ function background(settings = {}) {
 }
 function content(options = {}) {
   const env = makeContext();
+  if (options.voice) env.context.createYtbbiVoice = api => { env.voice = api; };
   vm.runInContext(fs.readFileSync(path.join(repo, 'lang-codes.js'), 'utf8'), env.context, { filename: 'lang-codes.js' });
   let source = fs.readFileSync(path.join(repo, 'content.js'), 'utf8');
   const stubs = {
@@ -70,6 +71,7 @@ function content(options = {}) {
   };
   if (options.transcript) {
     delete stubs.ensureTranscriptForCurrentVideo;
+    if (options.countProbes) stubs.requestPagePlayerData = 'async () => { mock.probes++; }';
     stubs.getCaptionTracks = '() => mock.tracks || [mock.track]';
     if (!options.trackSelection) stubs.chooseCaptionTrack = '() => mock.track';
   }
@@ -572,6 +574,21 @@ process.on('exit', () => {
     assert.equal(requests[1].type, 'YTBBI_PREFETCH_TRANSLATIONS');
     assert.deepEqual(Array.from(requests[1].texts), ['Sentence 5.', 'Sentence 6.', 'Sentence 7.']);
     return { readsWhileOff: 0, resumedAtFifthCue: true };
+  });
+
+  await test('missing_track_probe_backoff_does_not_delay_available_track', async () => {
+    const e = content({ transcript: true, countProbes: true, trackSelection: true });
+    e.mock.tracks = [];
+    e.mock.probes = 0;
+    await Promise.all(Array.from({length: 12}, () => e.api.ensureTranscriptForCurrentVideo('hello')));
+    assert.equal(e.mock.probes, 1);
+    await e.clock.advance(1501);
+    await e.api.ensureTranscriptForCurrentVideo('hello');
+    assert.equal(e.mock.probes, 2);
+    e.mock.tracks = [{baseUrl:'https://www.youtube.com/api/timedtext?v=video-a&lang=en', languageCode:'en'}];
+    e.context.fetch = async () => ({ok:true, json:async () => ({events:[{tStartMs:0,dDurationMs:3000,segs:[{utf8:'New track.'}]}]})});
+    await e.api.ensureTranscriptForCurrentVideo('hello');
+    assert.equal(e.api.state.transcriptCues[0].text, 'New track.');
   });
 
   await test('same_language_track_change_refetches_transcript', async () => {
@@ -1583,6 +1600,15 @@ process.on('exit', () => {
       [['Title', 0, 134], ['Title', 1500, 1567]]);
     assert.equal(e.api.hasStyledWindows({ events: [{ wpWinPosId: 1 }], wpWinPositions: [{}, { apPoint: 7, ahHorPos: 50, avVerPos: 100 }] }), false);
   });
+  await test('voice_uses_cc_sentence_boundaries_for_prepared_phrases', async () => {
+    const { joinVoice } = content({voice:true}).voice;
+    const start = { start:1,end:3,msg:{original:'We can',translation:'我們可以'} };
+    const end = { start:3.1,end:5,msg:{original:'go now.',translation:'走了。'} };
+    assert.equal(joinVoice(start,end).original,'We can go now.');
+    assert.equal(joinVoice(start,end).translation,'我們可以走了。');
+    start.msg.original='We can.';
+    assert.equal(joinVoice(start,end),null);
+  });
   await test('styled_default_position_ink_and_short_dissolve_frames', async () => {
     const e = content();
     const pens = [{ etEdgeType: 3 }, { foForeAlpha: 0 }, { fcForeColor: 123, bcBackColor: 123, boBackAlpha: 254 }];
@@ -1779,6 +1805,16 @@ process.on('exit', () => {
     const pos = place(box, 100, 20, { left: 0, top: 0, right: 500, bottom: 300 },
       [box, { ...box, top: 130, bottom: 170 }], false);
     assert.equal(pos.bottom, 96);
+  });
+  await test('voice_chinese_script_is_independent_of_cc_track', async () => {
+    const e = content({voice:true});
+    vm.runInContext(fs.readFileSync(path.join(repo, 'vendor/opencc/full.js'), 'utf8'), e.context);
+    e.api.state.settings.targetLang = 'zh-TW';
+    assert.equal(e.voice.convertSingle('后来在里面游玩，皇后走了一公里'), '後來在裡面遊玩，皇后走了一公里');
+    e.api.state.settings.targetLang = 'zh-CN';
+    assert.equal(e.voice.convertSingle('後來在裡面遊玩'), '后来在里面游玩');
+    e.api.state.settings.targetLang = 'en';
+    assert.equal(e.voice.convertSingle('中文'), null);
   });
   await test('manual_chinese_track_preserves_cues_and_skips_all_providers', async () => {
     const e = content({ transcript: true, prefetch: true });

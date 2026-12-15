@@ -706,6 +706,14 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
   }
 
   globalThis.YTBBI_VOICE_SETUP = 'https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/windows/YTBI-Voice-Setup.exe';
+  for (const [lang, values] of Object.entries({
+    'zh-TW':['AI 字幕辨識語言','自動偵測','取消','確認並開始'],
+    'zh-CN':['AI 字幕识别语言','自动检测','取消','确认并开始'],
+    en:['AI caption speech language','Detect automatically','Cancel','Confirm and start'],
+    ja:['AI 字幕の音声言語','自動検出','キャンセル','確認して開始'],
+    ko:['AI 자막 음성 언어','자동 감지','취소','확인 후 시작'],
+    es:['Idioma del audio para subtítulos IA','Detectar automáticamente','Cancelar','Confirmar e iniciar']
+  })) ['Input','Auto','Cancel','Confirm'].forEach((key,i)=>{MESSAGES[lang]['voice'+key]=values[i];});
   const setupLabels = {
     "zh-TW": ["Windows AI 安裝程式", "開啟安裝資料夾", "下載安裝程式", "已安裝 · 按 AI 開始辨識，停止後會釋放資源。", "正在辨識影片人聲", "關閉", "選用 · Windows AI 語音字幕"],
     "zh-CN": ["Windows AI 安装程序", "打开安装目录", "下载安装程序", "已安装 · 点 AI 开始识别，停止后会释放资源。", "正在识别视频语音", "关闭", "可选 · Windows AI 语音字幕"],
@@ -727,6 +735,26 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
     ja:['AI 字幕','プレーヤーに AI ボタンを表示','AI を押すと端末で認識開始。オフで停止します。Twitch はライブ配信のみ。'],
     ko:['AI 자막','플레이어에 AI 버튼 표시','AI를 누르면 로컬 인식이 시작됩니다. 끄면 중지됩니다. Twitch 라이브만 지원합니다.']
   })) Object.assign(MESSAGES[lang],{voiceTab,voiceHeading,voicePrivacy});
+  for (const [lang, [captionStyle, captionBox, captionOutline]] of Object.entries({
+    'zh-TW': ['字幕樣式', '黑底白字', '白字細框＋陰影'],
+    'zh-CN': ['字幕样式', '黑底白字', '白字细框和阴影'],
+    en: ['Caption style', 'Dark background', 'Outline and shadow'],
+    ja: ['字幕スタイル', '黒背景に白文字', '白文字に縁取りと影'],
+    ko: ['자막 스타일', '검은 배경', '흰 글자에 테두리와 그림자'],
+    es: ['Estilo de subtítulos', 'Fondo oscuro', 'Contorno y sombra']
+  })) Object.assign(MESSAGES[lang], { captionStyle, captionBox, captionOutline });
+  for (const [lang, title] of Object.entries({
+    'zh-TW': '圖解入門指南', 'zh-CN': '图解入门指南', en: 'Illustrated quick start',
+    ja: '図解スタートガイド', ko: '그림으로 보는 시작 가이드', es: 'Guía visual de inicio'
+  })) MESSAGES[lang].guideTitle = title;
+  for (const [lang, note] of Object.entries({
+    "zh-TW": "語音辨識和斷句仍在測試，可能漏字、聽錯或分句不完整。有原生 CC 時，建議優先使用。",
+    "zh-CN": "语音识别与断句仍在测试，可能漏字、听错或分句不完整。有原生 CC 时，建议优先使用。",
+    "en": "Speech recognition and sentence breaks are experimental. Words may be missed or misheard and sentences may be incomplete. Use native CC when available.",
+    "ja": "音声認識と文の区切りは試験中です。聞き間違いや抜け、不自然な区切りが生じる場合があります。利用できる場合は CC をお勧めします。",
+    "ko": "음성 인식과 문장 구분은 테스트 중입니다. 단어가 누락되거나 잘못 인식되고 문장이 잘릴 수 있습니다. 가능하면 기본 CC를 사용하세요.",
+    "es": "El reconocimiento de voz y la segmentación están en pruebas. Pueden faltar palabras o aparecer errores y frases incompletas. Usa los CC originales cuando estén disponibles."
+  })) MESSAGES[lang].voiceBetaNote = note;
   const getDict = (lang) => MESSAGES[lang] || MESSAGES[FALLBACK];
   const format = (template, vars) => String(template || '').replace(/\{(\w+)\}/g, (_, key) => vars && vars[key] != null ? String(vars[key]) : '');
 

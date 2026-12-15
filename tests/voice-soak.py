@@ -29,10 +29,10 @@ def build(path):
    if name=='voice-background.js':data+=b'\nbrowser.storage.local.set({youtubeVoice:true,twitchVoice:true,twitchEnabled:true});'
    if name=='voice.js':
     s=data.decode().replace('  let button,',"""  const stats={bind:0,cached:0,shown:0,live:0,final:0,changes:0,err:0,lead:0,late:0,seq:0};
-  let lastLine='';
+  let lastTranslationForStats='';
   setInterval(()=>document.body.dataset.soak=JSON.stringify(stats),500);
   addEventListener('qa-loss',()=>session?.stream?.getAudioTracks().forEach(t=>t.stop()));
-  let button,""").replace('capture(s);','capture(s);stats.bind++;').replace('cues.push(','stats.cached++;stats.lead=job.start-video.currentTime;cues.push(').replace('if (cue) display(cue.msg);','if(cue){stats.shown++;stats.late=now-cue.start;display(cue.msg);}').replace('display(msg);','stats.live++;if(job.final)stats.final++;display(msg);').replace('api.render(msg);','stats.seq++;if(lastLine!==msg.translation)stats.changes++;lastLine=msg.translation;api.render(msg);').replace('session = null;', 'if(error)stats.err++;session = null;')
+  let button,""").replace('capture(s);','capture(s);stats.bind++;').replace('cues.push(','stats.cached++;stats.lead=job.start-video.currentTime;cues.push(').replace('if (cue) display(cue.msg);','if(cue){stats.shown++;stats.late=now-cue.start;display(cue.msg);}').replace('display(msg);','stats.live++;stats.final++;display(msg);').replace('api.render(msg);','stats.seq++;if(lastTranslationForStats!==msg.translation)stats.changes++;lastTranslationForStats=msg.translation;api.render(msg);').replace('session = null;', 'if(error)stats.err++;session = null;')
     data=s.encode()
    z.writestr(name,data)
 def run(path):
@@ -58,6 +58,8 @@ def run(path):
    ActionChains(d).move_to_element(d.find_element(By.CSS_SELECTOR,'video')).perform()
    time.sleep(.4)
    ActionChains(d).move_to_element(d.find_element(By.CSS_SELECTOR,'.ytbbi-voice')).click().perform()
+   from selenium.webdriver.support.ui import WebDriverWait
+   WebDriverWait(d,10).until(lambda _:d.find_element(By.CSS_SELECTOR,'.ytbbi-language-dialog .ytbbi-confirm')).click()
   played=0;last=None;lastwall=time.monotonic();progress=lastwall;clicked=False;attempt=0;steps=[45,135,350,980,1850,2850] if yt else [75,1650]
   while played<duration and time.monotonic()-start<duration+1500:
    time.sleep(3)

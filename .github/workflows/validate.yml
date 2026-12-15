@@ -28,6 +28,7 @@ jobs:
           node --check niconico-page-bridge.js
           node --check i18n.js
           node --check popup/popup.js
+          node --check guide/guide.js
       - name: Check manifest JSON
         run: |
           node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8')); console.log('manifest ok')"
@@ -35,3 +36,5 @@ jobs:
         run: |
           node tests/translation-regression.cjs
           node tests/niconico-regression.cjs
+          node tests/voice-phrases.cjs
+          node tests/voice-recovery.cjs

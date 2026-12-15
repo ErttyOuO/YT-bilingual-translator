@@ -31,9 +31,17 @@ A Firefox-first open-source browser extension for YouTube bilingual subtitles an
 - With a full transcript, all YouTube translation providers prepare upcoming captions 5–7 first, then fill in earlier captions that can still be shown.
 - Auto Free uses Google Dictionary, then MyMemory. Desktop Firefox also offers Bergamot and experimental local Qwen 1.5B. YouTube, Twitch Live, and Niconico have separate switches.
 
-[Release notes](../releases/v0.68.7.md) · [Test results](../TEST_CHECKLIST.md)
+[Release notes](../releases/v0.68.18.md) · [Test results](../TEST_CHECKLIST.md)
 
-**v0.68.7** · Translations follow caption backgrounds, outlines, glows and offset shadows.
+**v0.68.18** · Live AI captions adapt previews to workload and underline separate edits. See the Twitch and YouTube benchmarks.
+
+**v0.68.12** · The guide opens on install. Wider letter spacing and softer shadows improve outlined captions. AI captions are marked Beta.
+
+**v0.68.11** · Softer brown caption outlines and fewer redundant player checks.
+
+**v0.68.10** · An offline illustrated guide opens after setup. YouTube and Twitch skip unnecessary player checks.
+
+**v0.68.9** · Switch between a dark background and outlined white text with a shadow on YouTube and Twitch.
 
 **v0.68.5** · Wrapped dialogue is translated as a sentence. Chinese subtitles are then split at punctuation or word boundaries and revealed progressively.
 

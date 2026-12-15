@@ -112,12 +112,12 @@
   const getPlayerResponse = (player) => {
     try {
       const response = player?.getPlayerResponse?.();
-      if (response) return clone(response);
+      if (response) return response;
     } catch (_error) {
       // ignored
     }
     try {
-      if (window.ytInitialPlayerResponse) return clone(window.ytInitialPlayerResponse);
+      if (window.ytInitialPlayerResponse) return window.ytInitialPlayerResponse;
     } catch (_error) {
       // ignored
     }
@@ -128,13 +128,15 @@
     const player = findPlayer();
     const playerResponse = getPlayerResponse(player);
     const selectedTrack = getSelectedTrack(player);
-    const audioTrack = getAudioTrack(player);
     const shortsMatch = location.pathname.match(/^\/shorts\/([^/?#]+)/);
     const videoId = playerResponse?.videoDetails?.videoId || (shortsMatch?.[1] ? decodeURIComponent(shortsMatch[1]) : '') || new URLSearchParams(location.search).get('v') || '';
     const key = JSON.stringify({
       videoId,
       selectedTrack,
-      captions: Boolean(playerResponse?.captions)
+      live: playerResponse?.videoDetails?.isLive,
+      status: playerResponse?.playabilityStatus?.status,
+      captions: Boolean(playerResponse?.captions),
+      tracks: playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length
     });
     if (!requestId && key === lastSentKey) return;
     lastSentKey = key;
@@ -142,9 +144,18 @@
       type: `${BRIDGE_PREFIX}PLAYER_DATA`,
       requestId,
       videoId,
-      playerResponse,
+      // Copy the caption tracks and playback flags only after deduplication.
+      playerResponse: playerResponse ? clone({
+        videoDetails: { videoId: playerResponse.videoDetails?.videoId, isLive: playerResponse.videoDetails?.isLive },
+        playabilityStatus: { status: playerResponse.playabilityStatus?.status },
+        captions: playerResponse.captions ? {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: playerResponse.captions.playerCaptionsTracklistRenderer?.captionTracks
+          }
+        } : null
+      }) : null,
       selectedTrack,
-      audioTrack
+      audioTrack: getAudioTrack(player)
     }, '*');
   };
 

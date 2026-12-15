@@ -3,6 +3,9 @@
 
   const IS_BROWSER_PROMISE_API = typeof browser !== 'undefined';
   const EXT = IS_BROWSER_PROMISE_API ? browser : chrome;
+  const setupPage = new URLSearchParams(location.search).get('onboarding') === 'install';
+  if (setupPage) document.body.classList.add('setup-page');
+  const openGuide = lang => location.replace(EXT.runtime.getURL('guide/index.html') + '?lang=' + encodeURIComponent(lang));
   const DEFAULT_SETTINGS = {
     enabled: true,
     twitchEnabled: true,
@@ -17,6 +20,7 @@
     hideNativeCaptions: true,
     requireNativeCaptions: true,
     autoEnableNativeCaptions: false,
+    captionStyle: 'box',
     fontSize: 18,
     bottomPercent: 12,
     maxWidthPercent: 92,
@@ -55,8 +59,6 @@
 
   const $ = (id) => document.getElementById(id);
   const I18N = globalThis.YTBBI_I18N;
-  const ONBOARDING_MODE = new URLSearchParams(globalThis.location?.search || '').get('onboarding');
-  const IS_FIRST_INSTALL_SETUP = ONBOARDING_MODE === 'install';
   const currentLang = () => $('uiLanguage')?.value || DEFAULT_SETTINGS.uiLanguage || 'zh-TW';
   const t = (key, vars) => I18N?.t(currentLang(), key, vars) || key;
   let geminiModelsCache = [];
@@ -96,6 +98,7 @@
     const lang = currentLang();
     document.documentElement.lang = lang;
     document.title = t('appTitle');
+    $('guideLink').href = EXT.runtime.getURL('guide/index.html') + '?lang=' + encodeURIComponent(lang);
     document.querySelectorAll('[data-i18n]').forEach((node) => {
       node.textContent = t(node.dataset.i18n);
     });
@@ -639,6 +642,7 @@
     interactiveLookup: $('interactiveLookup').checked,
     dictionaryMode: $('dictionaryMode').value,
     showWordUnderline: $('showWordUnderline').checked,
+    captionStyle: $('captionOutline').checked ? 'outline' : 'box',
     fontSize: Number($('fontSize').value),
     bottomPercent: Number($('bottomPercent').value),
     maxWidthPercent: Number($('maxWidthPercent').value),
@@ -693,6 +697,7 @@
     $('interactiveLookup').checked = !!settings.interactiveLookup;
     $('dictionaryMode').value = settings.dictionaryMode || 'both';
     $('showWordUnderline').checked = !!settings.showWordUnderline;
+    $(settings.captionStyle === 'outline' ? 'captionOutline' : 'captionBox').checked = true;
     $('fontSize').value = settings.fontSize;
     $('bottomPercent').value = settings.bottomPercent;
     $('maxWidthPercent').value = settings.maxWidthPercent;
@@ -858,7 +863,7 @@
   };
 
   const showOnboardingIfNeeded = (settings) => {
-    if (!$('onboarding') || (settings.onboardingDone && !IS_FIRST_INSTALL_SETUP)) return;
+    if (!$('onboarding') || settings.onboardingDone) return;
     fillTargetLanguageSelects();
     $('onboardingUiLanguage').value = settings.uiLanguage || DEFAULT_SETTINGS.uiLanguage;
     $('onboardingTargetLang').value = settings.targetLang || DEFAULT_SETTINGS.targetLang;
@@ -879,15 +884,17 @@
     if ($('uiLanguage')) $('uiLanguage').value = uiLang;
     if ($('targetLang')) $('targetLang').value = target;
     applyI18n();
-    await storageSet({ ...readForm(), uiLanguage: uiLang, targetLang: target, onboardingDone: true });
+    if ($('onboardingDone').disabled) return;
+    $('onboardingDone').disabled = true;
+    try {
+      await storageSet({ ...(setupPage ? {} : readForm()), uiLanguage: uiLang, targetLang: target, onboardingDone: true });
+    } finally {
+      $('onboardingDone').disabled = false;
+    }
+    if (setupPage) return openGuide(uiLang);
     if ($('onboarding')) $('onboarding').hidden = true;
     await notifyActiveSupportedTab();
     setStatus(t('statusSaved'));
-    if (IS_FIRST_INSTALL_SETUP) {
-      setTimeout(() => {
-        try { globalThis.close(); } catch (_error) { /* Keep the settings page open if closing is unavailable. */ }
-      }, 500);
-    }
   };
 
   const testTranslation = async () => {
@@ -918,7 +925,7 @@
   const bindVoiceManager = async () => {
     const info = $('voiceInfo');
     const folder = $('voiceFolder');
-    $('voiceWelcome').href = $('voiceSetup').href = globalThis.YTBBI_VOICE_SETUP;
+    $('voiceSetup').href = globalThis.YTBBI_VOICE_SETUP;
     const request = async action => {
       try {
         const response = await EXT.runtime.sendNativeMessage('com.ytbbi.voice', { id: 0, message: { action } });
@@ -1064,9 +1071,11 @@
     }
     const stored = await storageGet(DEFAULT_SETTINGS);
     const settings = { ...DEFAULT_SETTINGS, ...stored };
+    if (setupPage && settings.onboardingDone) return openGuide(settings.uiLanguage);
     fillTargetLanguageSelects();
     writeForm(settings);
     applyI18n();
+    $('voiceWelcome').href = globalThis.YTBBI_VOICE_SETUP;
     showOnboardingIfNeeded(settings);
 
     document.querySelectorAll('.tab').forEach((tab) => {
@@ -1082,6 +1091,24 @@
     });
     $('onboardingBack')?.addEventListener('click', () => setOnboardingStep(1));
     $('onboardingDone')?.addEventListener('click', finishOnboarding);
+    if (setupPage) {
+      $('onboardingUiLanguage').focus();
+      return;
+    }
+
+    // Style changes should not reset the translator or restart active AI.
+    for (const radio of document.querySelectorAll('input[name="captionStyle"]')) {
+      radio.addEventListener('change', async () => {
+        if (!radio.checked) return;
+        try {
+          await storageSet({ captionStyle: radio.value });
+          setStatus(t('statusSaved'));
+        } catch {
+          $(radio.value === 'outline' ? 'captionBox' : 'captionOutline').checked = true;
+          setStatus(t('unknownError'));
+        }
+      });
+    }
 
     fields.forEach((field) => {
       const el = $(field);
@@ -1117,6 +1144,9 @@
 
     EXT.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      if (changes.captionStyle) {
+        $(changes.captionStyle.newValue === 'outline' ? 'captionOutline' : 'captionBox').checked = true;
+      }
       if (changes.youtubeVoice || changes.twitchVoice || changes.enabled || changes.twitchEnabled)
         setTimeout(bindVoiceQuickAction, 200);
       for (const field of PLATFORM_SETTINGS) {

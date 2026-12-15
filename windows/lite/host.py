@@ -23,6 +23,56 @@ def chinese(text,target):
         return result
     return text
 
+def caption(engine,text,target):
+    single=chinese(text,target)
+    return dict(original=text,single=single is not None,
+                translation=single if single is not None else engine.translate(text,target))
+
+def pair_captions(engine,left,right,target):
+    """Translate adjacent VOD clips together, keeping independent cue times at stops."""
+    import re
+    def separate():
+        return [caption(engine,t,target) for t in (left,right)]
+
+    if (not left or not right or len(left)+len(right)>112 or
+        any('\n' in t or '\r' in t or chinese(t,target) is not None for t in (left,right))):
+        return separate()
+    japanese=all(re.search(r'[ぁ-ヿ]',t) for t in (left,right))
+    latin=all(re.search('[a-zA-Z]',t) and not re.search(r'[ぁ-ヿ一-鿿가-힣]',t) for t in (left,right))
+    if not (japanese or latin):
+        return separate()
+
+    boundary=(re.search(r'[.!?。！？…」』]["”’]?$',left) or
+              re.match(r'[-–—「『【(\[]|[^:：]{1,12}[:：]',right))
+    if japanese:
+        # Casual speech often lacks punctuation. Require positive evidence
+        # of a continuation rather than assuming the same speaker.
+        boundary=boundary or not re.search(r'(は|が|を|に|の|で|と|って|から|ので|ながら|、)$',left)
+        boundary=boundary or re.match(r'^(はい|いや|うん|そうそう|えっ|あの|えー|でも|じゃあ)',right)
+    elif not (re.search(r'[a-zA-Z,]$',left) and re.match(r'[a-z]',right)):
+        boundary=True
+
+    try:
+        if not boundary:
+            joined=left+('' if japanese else ' ')+right
+            result=caption(engine,joined,target)
+            if result['translation'].strip():
+                return [result]
+        elif target in ('zh-hant','zh-hans'):
+            # A model may collapse or skip lines. Reject ambiguous alignments.
+            lines=engine.translate(left+'\n'+right,target).splitlines()
+            if len(lines)==2 and all(re.search(r'[一-鿿]',t) and not re.search(r'[ぁ-ヿ]',t) for t in lines):
+                return [dict(original=src,translation=dst.strip(),single=False)
+                        for src,dst in zip((left,right),lines)]
+    except (RuntimeError,OSError):
+        pass
+    return separate()
+
+def recognize(engine,data,source):
+    pcm=base64.b64decode(data,validate=True)
+    if not 12800<=len(pcm)<=160000:raise ValueError()
+    return engine.asr(pcm,source if source in LANGS else None)
+
 def send(i,result):
     data=json.dumps(dict(id=i,result=result)).encode()
     sys.stdout.buffer.write(struct.pack('<I',len(data))+data)
@@ -33,7 +83,7 @@ def run():
     try:
         while header:=sys.stdin.buffer.read(4):
             n,=struct.unpack('<I',header)
-            if n>220000:return
+            if n>435000:return
             req=json.loads(sys.stdin.buffer.read(n))
             i=req['id']
             msg=req['message']
@@ -52,14 +102,15 @@ def run():
                 source=msg.get('source','auto').lower().split('-')[0]
                 if engine is None:engine=Engine()
                 if 'pcm' not in msg:
-                    send(i,dict(ready=True))
+                    send(i,dict(ready=True,phrasePairs=True))
                     continue
-                pcm=base64.b64decode(msg['pcm'],validate=True)
-                if not 12800<=len(pcm)<=160000 or type(msg['seq']) is not int:raise ValueError()
-                text=engine.asr(pcm,source if source in LANGS else None)
-                single=chinese(text,target)
-                send(i,dict(seq=msg['seq'],original=text,single=single is not None,
-                            translation=single if single is not None else engine.translate(text,target)))
+                if type(msg['seq']) is not int:raise ValueError()
+                text=recognize(engine,msg['pcm'],source)
+                if 'nextPcm' in msg:
+                    right=recognize(engine,msg['nextPcm'],source)
+                    send(i,dict(seq=msg['seq'],parts=pair_captions(engine,text,right,target)))
+                else:
+                    send(i,dict(seq=msg['seq'],**caption(engine,text,target)))
             except Exception:
                 send(i,dict(error='failed'))
     finally:

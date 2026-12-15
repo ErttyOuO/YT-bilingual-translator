@@ -19,6 +19,7 @@
     hideNativeCaptions: true,
     requireNativeCaptions: true,
     autoEnableNativeCaptions: false,
+    captionStyle: 'box',
     fontSize: 18,
     bottomPercent: 12,
     maxWidthPercent: 92,
@@ -2332,34 +2333,12 @@ ${text}
   const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object || {}, key);
 
   const openFirstInstallSetup = async () => {
-    const url = EXT.runtime.getURL('popup/popup.html?onboarding=install');
-
-    if (EXT.windows?.create) {
-      try {
-        await callMaybePromise(EXT.windows.create, EXT.windows, {
-          url,
-          type: 'popup',
-          width: 500,
-          height: 780,
-          focused: true
-        });
-        return;
-      } catch (error) {
-        console.warn(`[${EXT_NAME}] Could not open setup popup window`, error);
-      }
-    }
-
-    if (EXT.runtime?.openOptionsPage) {
-      try {
-        await callMaybePromise(EXT.runtime.openOptionsPage, EXT.runtime);
-        return;
-      } catch (error) {
-        console.warn(`[${EXT_NAME}] Could not open options page`, error);
-      }
-    }
-
-    if (EXT.tabs?.create) {
+    const url = EXT.runtime.getURL('popup/popup.html') + '?onboarding=install';
+    try {
       await callMaybePromise(EXT.tabs.create, EXT.tabs, { url, active: true });
+    } catch (error) {
+      if (!EXT.windows?.create) throw error;
+      await callMaybePromise(EXT.windows.create, EXT.windows, { url });
     }
   };
 
@@ -2372,8 +2351,7 @@ ${text}
       if (!hasOwn(stored, key)) missingDefaults[key] = value;
     }
 
-    // A fresh install is immediately usable even if the setup window is closed:
-    // original English captions remain visible and translations default to Traditional Chinese.
+    // Preserve existing preferences when an installation restores saved data.
     if (!hasOwn(stored, 'enabled')) missingDefaults.enabled = true;
     if (!hasOwn(stored, 'showOriginal')) missingDefaults.showOriginal = true;
     if (!hasOwn(stored, 'showTranslation')) missingDefaults.showTranslation = true;

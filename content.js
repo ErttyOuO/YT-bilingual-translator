@@ -15,6 +15,7 @@
     hideNativeCaptions: true,
     requireNativeCaptions: true,
     autoEnableNativeCaptions: false,
+    captionStyle: 'box',
     fontSize: 18,
     bottomPercent: 12,
     maxWidthPercent: 92,
@@ -163,6 +164,7 @@
     transcriptLoadingKey: '',
     transcriptLoadStartedAt: 0,
     transcriptRetryAfter: 0,
+    trackProbeAfter: 0,
     transcriptFetchController: null,
     transcriptSeq: 0,
     transcriptCues: [],
@@ -528,12 +530,24 @@
 
   const voice = globalThis.createYtbbiVoice?.({
     recover: recoverVoicePlayback,
+    // ASR detects its own input script independently of the selected CC track.
+    convertSingle: text => LANG.chineseScript(state.settings.targetLang)
+      ? localCaptionText(text, 'auto', state.settings.targetLang) : null,
+    joinVoice: (a,b) => {
+      const parts = buildStableSegmentsFromTokens([a,b].map(c => ({
+        startMs: c.start*1000, endMs: c.end*1000, text: c.msg.original
+      })));
+      if (parts.length !== 1) return null;
+      return { ...a.msg, original: parts[0].text,
+        translation: joinTimedCaptionText(a.msg.translation,b.msg.translation) };
+    },
     prepareCaptions: prepareVoiceCaptions,
     live: () => !!state.pagePlayerResponse?.videoDetails?.isLive || !!findPlayer()?.classList.contains('ytp-live'),
     player: () => findPlayer(), video: () => getVideoElement(), id: () => getVideoId(), t,
     available: () => state.settings.youtubeVoice && state.settings.enabled && isWatchPage() && !/Android/i.test(navigator.userAgent),
     showTranslation: () => state.settings.showTranslation,
-    source: () => state.settings.sourceLang, target: () => state.settings.targetLang,
+    fields: () => [state.originalEl,state.translationEl],
+    target: () => state.settings.targetLang,
     missing: () => {
       const response = state.pagePlayerResponse;
       const cc = findPlayer()?.querySelector('.ytp-subtitles-button');
@@ -602,6 +616,7 @@
     'button[title*="CC"]'
   ];
 
+  const CAPTION_BUTTON_SELECTOR = CAPTION_BUTTON_SELECTORS.join(', ');
   const PLAYER_CONTROL_CONTAINER_SELECTOR = [
     '.ytp-right-controls',
     '.ytp-chrome-controls',
@@ -675,8 +690,7 @@
     return null;
   };
 
-  const isNativeCaptionActive = () => {
-    const button = getNativeCaptionButton();
+  const isNativeCaptionActive = (button = getNativeCaptionButton()) => {
     if (button) {
       const ariaPressed = String(button.getAttribute('aria-pressed') || '').toLowerCase();
       if (ariaPressed === 'true') return true;
@@ -741,7 +755,7 @@
     const button = getNativeCaptionButton();
     if (!button) return false;
 
-    const active = isNativeCaptionActive();
+    const active = isNativeCaptionActive(button);
     observeNativeCaptionState(active);
     if (active) return false;
 
@@ -764,8 +778,10 @@
     if (key && state.nativeCaptionUserDisabledVideoId === key) return true;
     if (!state.settings.requireNativeCaptions) return false;
 
-    refreshPagePlayerDataSoon();
-    maybeAutoEnableNativeCaptions();
+    // The bridge already polls for track changes. A disabled CC button does
+    // not need a fresh player response and a second DOM scan on every tick.
+    if (!state.pagePlayerResponse || !pageBridgeMatchesCurrentVideo()) refreshPagePlayerDataSoon();
+    if (!maybeAutoEnableNativeCaptions()) return true;
 
     const activeAfterAttempt = isNativeCaptionActive();
     observeNativeCaptionState(activeAfterAttempt);
@@ -850,6 +866,7 @@
   };
 
   const deactivateForUnsupportedPage = () => {
+    installVideoEventListeners(); // Detach handlers from the previous video.
     voice?.refresh(null);
     finishSubtitleWait(false);
     state.subtitlePlaybackStartedId = null;
@@ -1132,6 +1149,7 @@
   const applySettingsToDom = () => {
     const root = document.documentElement;
     root.classList.toggle('ytbbi-shorts-mode', isShortsPage());
+    root.classList.toggle('ytbbi-outline', state.settings.captionStyle === 'outline');
     root.style.setProperty('--ytbbi-font-size', `${state.settings.fontSize}px`);
     root.style.setProperty('--ytbbi-bottom', `${state.settings.bottomPercent}%`);
     root.style.setProperty('--ytbbi-max-width', `${state.settings.maxWidthPercent}%`);
@@ -1816,6 +1834,7 @@
     state.transcriptFetchController?.abort();
     state.transcriptFetchController = null;
     state.transcriptRetryAfter = 0;
+    state.trackProbeAfter = 0;
     invalidateUpcomingPrefetch({ stopActive });
     state.transcriptKey = '';
     state.transcriptLoadingKey = '';
@@ -2009,7 +2028,7 @@
   };
 
   const getInitialPlayerResponse = () => {
-    if (state.pagePlayerResponse?.captions && responseMatchesCurrentVideo(state.pagePlayerResponse)) return cloneJson(state.pagePlayerResponse);
+    if (state.pagePlayerResponse?.captions && responseMatchesCurrentVideo(state.pagePlayerResponse)) return state.pagePlayerResponse;
 
     try {
       const pageWindow = window.wrappedJSObject || window;
@@ -3102,11 +3121,14 @@
     if (!videoId || !isYouTubeBilingualEnabled() || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
     if (state.transcriptVideoId && state.transcriptVideoId !== videoId) resetTranscriptState();
 
-    const detected = detectCaptionLanguage(captionText || state.lastCaptionText);
     if (Date.now() < state.transcriptRetryAfter) return;
+    const detected = detectCaptionLanguage(captionText || state.lastCaptionText);
 
     let tracks = getCaptionTracks();
     if (!tracks.length && !state.pageSelectedTrack?.baseUrl) {
+      // Several playback events can arrive before a missing-track request resolves.
+      if (Date.now() < state.trackProbeAfter) return;
+      state.trackProbeAfter = Date.now() + 1500;
       await requestPagePlayerData();
       if (getVideoId() !== videoId || !isYouTubeBilingualEnabled() || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
       tracks = getCaptionTracks();
@@ -3840,9 +3862,9 @@
     LANG.isSameLanguage(source, target) || (LANG.baseLanguage(source) === 'zh' && LANG.baseLanguage(target) === 'zh');
 
   const captionConverters = new Map();
-  const localCaptionText = (text) => {
-    const script = LANG.chineseScript(getCaptionTargetLang());
-    if (!script || script === LANG.chineseScript(getCaptionSourceLanguage())) return text;
+  const localCaptionText = (text, source = getCaptionSourceLanguage(), target = getCaptionTargetLang()) => {
+    const script = LANG.chineseScript(target);
+    if (!script || script === LANG.chineseScript(source)) return text;
     if (!captionConverters.has(script)) {
       captionConverters.set(script, globalThis.OpenCC.Converter(script === 'hant'
         ? { from: 'cn', to: 'tw' } : { from: 'tw', to: 'cn' }));
@@ -4378,9 +4400,14 @@
       let routeChanged = false;
       let captionChanged = false;
       let controlsChanged = false;
+      let activeButton;
 
       if (videoRouteChanged()) {
         routeChanged = true;
+        if (!isSupportedVideoPage()) {
+          deactivateForUnsupportedPage();
+          return;
+        }
         state.lastCaptionText = '';
         state.lastTranslatedText = '';
         state.requestSeq += 1;
@@ -4388,10 +4415,6 @@
         state.pageVideoId = '';
         state.pageSelectedTrack = null;
         state.pagePlayerResponse = null;
-        if (!isSupportedVideoPage()) {
-          deactivateForUnsupportedPage();
-          return;
-        }
         state.activeVideoId = getVideoId();
         state.activePlayerElement = findPlayer();
         closeLookupPopover();
@@ -4405,8 +4428,9 @@
       for (const mutation of mutations) {
         if (mutation.type === 'attributes') {
           if (mutation.target.matches?.('.ytp-subtitles-button')) controlsChanged = true;
-          if (!voice?.active && isYouTubeBilingualEnabled() && mutation.target === getNativeCaptionButton()) {
-            observeNativeCaptionState(isNativeCaptionActive());
+          if (!voice?.active && isYouTubeBilingualEnabled() && mutation.target.matches?.(CAPTION_BUTTON_SELECTOR)) {
+            if (activeButton === undefined) activeButton = getNativeCaptionButton();
+            if (mutation.target === activeButton) observeNativeCaptionState(isNativeCaptionActive(activeButton));
           }
           continue;
         }
@@ -4439,6 +4463,10 @@
     state.routeTimer = setInterval(() => {
       if (videoRouteChanged()) {
         log('YouTube route changed:', location.href);
+        if (!isSupportedVideoPage()) {
+          deactivateForUnsupportedPage();
+          return;
+        }
         state.lastCaptionText = '';
         state.lastTranslatedText = '';
         state.requestSeq += 1;
@@ -4446,10 +4474,6 @@
         state.pageVideoId = '';
         state.pageSelectedTrack = null;
         state.pagePlayerResponse = null;
-        if (!isSupportedVideoPage()) {
-          deactivateForUnsupportedPage();
-          return;
-        }
         state.activeVideoId = getVideoId();
         state.activePlayerElement = findPlayer();
         closeLookupPopover();
@@ -4524,10 +4548,8 @@
   const startPlaybackWatcher = () => {
     clearInterval(state.playbackTimer);
     state.playbackTimer = setInterval(() => {
-      if (!isSupportedVideoPage()) {
-        deactivateForUnsupportedPage();
-        return;
-      }
+      // Initial setup and route changes already tear down the old overlay.
+      if (!isSupportedVideoPage()) return;
       if (!state.playerToggleButton || !state.playerToggleButton.isConnected) schedulePlayerToggleEnsure(100);
       installVideoEventListeners();
       syncActiveVideoContext();
@@ -4651,6 +4673,11 @@
     try {
       EXT.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
+        if (changes?.captionStyle && Object.keys(changes).length === 1) {
+          state.settings.captionStyle = changes.captionStyle.newValue || 'box';
+          applySettingsToDom();
+          return;
+        }
         const changedKeys = Object.keys(changes || {}).filter((key) => key in DEFAULT_SETTINGS);
         if (!changedKeys.length) return;
         if (changedKeys.every((key) => DISPLAY_ONLY_SETTING_KEYS.has(key))) applyDisplayOnlySettingsChange();

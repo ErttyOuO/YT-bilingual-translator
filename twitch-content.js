@@ -13,6 +13,7 @@
     showOriginal: true,
     showTranslation: true,
     hideNativeCaptions: true,
+    captionStyle: 'box',
     fontSize: 18,
     bottomPercent: 12,
     maxWidthPercent: 92,
@@ -74,7 +75,6 @@
     observer: null,
     routeTimer: 0,
     sourceTimer: 0,
-    autoEnableTimer: 0,
     autoEnableLastAttemptAt: 0,
     boundTracks: new Map(),
     nativeCaptionNodes: new Set(),
@@ -393,7 +393,6 @@
 
   const attemptAutoEnableCaptions = () => {
     if (voice?.active || !isTwitchBilingualEnabled() || !isSupportedTwitchLivePage()) return;
-    bindCaptionTracks();
     if (hasUsableCaptionTrack()) return;
 
     const now = Date.now();
@@ -715,10 +714,10 @@
       installGeometryHandlers();
     }
 
+    // Settings are applied on startup and change. showOverlay positions the
+    // card after rendering, so hidden cards need no layout or storage reads.
     ensureOverlayHost();
-    applySettingsToDom();
     observePlayerGeometry(player);
-    applyOverlayPosition();
     return state.overlay;
   };
 
@@ -742,8 +741,10 @@
     state.statusEl.hidden = !status;
 
     if (!state.settings.showOriginal && !state.settings.showTranslation) return hideOverlay(true);
-    applyOverlayPosition();
+    const visible=overlay.classList.contains('tbt-twitch-visible');
     overlay.classList.add('tbt-twitch-visible');
+    if (fromVoice && visible) scheduleGeometryUpdate();
+    else applyOverlayPosition();
   };
 
   const hideOverlay = (force = false) => {
@@ -772,6 +773,7 @@
 
   const applySettingsToDom = () => {
     const root = document.documentElement;
+    root.classList.toggle('ytbbi-outline', state.settings.captionStyle === 'outline');
     root.style.setProperty('--tbt-twitch-font-size', `${Number(state.settings.fontSize || 18)}px`);
     root.style.setProperty('--tbt-twitch-bottom', `${Number(state.settings.bottomPercent || 12)}%`);
     root.style.setProperty('--tbt-twitch-max-width', `${Number(state.settings.maxWidthPercent || 92)}%`);
@@ -1109,7 +1111,8 @@
       isSupportedTwitchLivePage() && !!state.video?.isConnected && !!state.playerRoot?.isConnected &&
       !/Android/i.test(navigator.userAgent),
     showTranslation: () => state.settings.showTranslation,
-    source: () => state.settings.sourceLang, target: () => state.settings.targetLang,
+    fields: () => [state.originalEl,state.translationEl],
+    target: () => state.settings.targetLang,
     missing: () => !findCaptionButton() && !hasUsableCaptionTrack(),
     ad: () => !!state.playerRoot?.querySelector('[data-a-target="video-ad-label"], [data-test-selector="ad-banner-default-text"]'),
     reset: () => {
@@ -1186,7 +1189,8 @@
     refreshVoice();
     if (voice?.active) return true;
     if (isTwitchBilingualEnabled()) {
-      ensureOverlay();
+      const overlay = ensureOverlay();
+      if (overlay?.classList.contains('tbt-twitch-visible')) scheduleGeometryUpdate();
       bindCaptionTracks();
       scanNativeCaptionDom(player);
       attemptAutoEnableCaptions();
@@ -1202,25 +1206,18 @@
     state.observer?.disconnect?.();
     state.observer = new MutationObserver((mutations) => {
       if (!isSupportedTwitchLivePage()) return;
-      ensurePlayerToggle();
-      if (voice?.active || !isTwitchBilingualEnabled()) return;
-      let shouldScan = false;
+      // Ignore chat and our own overlay. The route watcher also handles player replacement.
+      if (state.sourceTimer || (voice?.active && state.video?.isConnected &&
+          state.playerToggleButton?.isConnected && state.playerRoot?.isConnected)) return;
       for (const mutation of mutations) {
         const target = mutation.target?.nodeType === Node.TEXT_NODE ? mutation.target.parentElement : mutation.target;
+        if (state.playerRoot?.isConnected && !state.playerRoot.contains(target)) continue;
         if (target?.closest?.('.tbt-twitch-overlay, .tbt-twitch-popover')) continue;
-        const player = state.playerRoot;
-        if (!player || player.contains(target) || Array.from(mutation.addedNodes || []).some((node) => node.nodeType === Node.ELEMENT_NODE && player.contains(node))) {
-          shouldScan = true;
-          break;
-        }
-      }
-      if (shouldScan) {
-        clearTimeout(state.sourceTimer);
         state.sourceTimer = setTimeout(() => {
+          state.sourceTimer = 0;
           syncContext();
-          scanNativeCaptionDom(state.playerRoot || document);
-          bindCaptionTracks();
         }, 60);
+        break;
       }
     });
     state.observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
@@ -1243,19 +1240,6 @@
         syncContext();
       }
     }, 650);
-  };
-
-  const startAutoEnableWatcher = () => {
-    clearInterval(state.autoEnableTimer);
-    state.autoEnableTimer = setInterval(() => {
-      if (!isSupportedTwitchLivePage()) return;
-      syncContext();
-      ensurePlayerToggle();
-      if (voice?.active || !isTwitchBilingualEnabled()) return;
-      bindCaptionTracks();
-      attemptAutoEnableCaptions();
-      scanNativeCaptionDom(state.playerRoot || document);
-    }, 1400);
   };
 
   const onSettingsChanged = async () => {
@@ -1314,6 +1298,11 @@
     try {
       EXT.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
+        if (changes?.captionStyle && Object.keys(changes).length === 1) {
+          state.settings.captionStyle = changes.captionStyle.newValue || 'box';
+          applySettingsToDom();
+          return;
+        }
         if (!Object.keys(changes || {}).some((key) => key in DEFAULT_SETTINGS)) return;
         onSettingsChanged();
       });
@@ -1335,7 +1324,6 @@
     applySettingsToDom();
     startObserver();
     startRouteWatcher();
-    startAutoEnableWatcher();
     installSettingsListeners();
     syncContext();
     log('initialized');

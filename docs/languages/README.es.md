@@ -31,9 +31,17 @@ Extensión open-source para Firefox que convierte los subtítulos de YouTube en 
 - Con una transcripción completa, se traducen primero los próximos subtítulos 5 a 7 y luego se completan los anteriores que aún puedan mostrarse a tiempo.
 - El modo gratuito automático usa Google Dictionary y después MyMemory. Firefox de escritorio también ofrece Bergamot y Qwen 1.5B experimental. YouTube, Twitch Live y Niconico tienen interruptores independientes.
 
-[Notas de la versión](../releases/v0.68.7.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
+[Notas de la versión](../releases/v0.68.18.md) · [Resultados de las pruebas](../TEST_CHECKLIST.md)
 
-**v0.68.7** · La traducción conserva el fondo, el contorno, el resplandor y las sombras de los subtítulos.
+**v0.68.18** · Los subtítulos de IA en directo ajustan las vistas previas según la carga y subrayan cada cambio por separado.
+
+**v0.68.12** · La guía se abre al instalar. Se ajustaron el espaciado y las sombras. Los subtítulos de IA llevan la etiqueta Beta.
+
+**v0.68.11** · Contorno marrón más suave y menos comprobaciones del reproductor.
+
+**v0.68.10** · Guía ilustrada sin conexión al terminar la configuración y menos comprobaciones en YouTube y Twitch.
+
+**v0.68.9** · Elige entre fondo oscuro o texto blanco con contorno y sombra en YouTube y Twitch.
 
 **v0.68.5** · Las frases que ocupan varias líneas se traducen completas. El texto en chino se divide según la puntuación y los límites de las palabras y aparece progresivamente.
 

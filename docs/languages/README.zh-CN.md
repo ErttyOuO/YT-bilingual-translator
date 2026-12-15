@@ -31,9 +31,17 @@ Firefox-first 的开源 YouTube 双语字幕学习扩展。目标是把 YouTube 
 - 有完整字幕时间轴时，所有 YouTube 翻译来源都先翻还没开始的第 5～7 句，再补上来得及显示的字幕。
 - 自动免费依次使用 Google Dictionary 和 MyMemory。桌面 Firefox 也提供 Bergamot 和实验性的本地 Qwen 1.5B。YouTube、Twitch Live 和 Niconico 各自有独立开关。
 
-[版本说明](../releases/v0.68.7.md) · [测试记录](../TEST_CHECKLIST.md)
+[版本说明](../releases/v0.68.18.md) · [测试记录](../TEST_CHECKLIST.md)
 
-**v0.68.7** · 译文跟随原字幕切换底色、描边、光晕和偏移阴影。
+**v0.68.18** · AI 直播字幕根据负载调整预览，并用虚线分别标出修改的文字。附 Twitch 和 YouTube 三语直播测试结果。
+
+**v0.68.12** · 安装后立即打开指南，增加字幕间距和阴影范围，AI 字幕标注 Beta。
+
+**v0.68.11** · 字幕改用柔和的深棕色细框，减少重复的播放器检查。
+
+**v0.68.10** · 首次设置后显示离线图解指南，减少 YouTube 和 Twitch 不必要的播放器检查。
+
+**v0.68.9** · YouTube 和 Twitch 字幕可切换黑底白字或带细框和阴影的白字。
 
 **v0.68.5** · 特殊字幕中跨行的同一句话先整句翻译，再按中文标点和词语重新分行，跟随原文逐步显示。
 

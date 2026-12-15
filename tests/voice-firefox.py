@@ -1,6 +1,7 @@
 """Run with Python, Selenium, Firefox and geckodriver after tools/build-xpi.py.
 Uses only a local player fixture. --real uses the installed native host or the legacy manual service.
 """
+import io, wave
 import json, os, sys, tempfile, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,7 +35,19 @@ class Fixture(BaseHTTPRequestHandler):
             self.wfile.write(webm.read_bytes())
             return
         sound = self.path == '/speech.wav'
-        data = audio.read_bytes() if sound else b"""<!doctype html><style>
+        # The 5.31 s demo loop can seek before the 5 s VOD window and
+        # inference complete. Keep explicit seek tests independent of looping.
+        if sound:
+            buf = io.BytesIO()
+            with wave.open(str(audio)) as src, wave.open(buf, 'wb') as dst:
+                dst.setparams(src.getparams())
+                frames=src.readframes(src.getnframes())
+                if '--revision' in sys.argv:
+                    # Keep the sample voiced across both preview checkpoints.
+                    import math, struct
+                    frames=b''.join(struct.pack('<h',int(2000*math.sin(i*.08))) for i in range(src.getnframes()))
+                dst.writeframes(frames * 5)
+        data = buf.getvalue() if sound else b"""<!doctype html><style>
           .html5-video-player {background:#161616;width:760px;height:440px;position:relative}
           video {width:760px;height:370px} .ytp-right-controls {height:48px;text-align:right;width:200px;margin-left:auto}
           .ytp-right-controls button {width:45px;height:36px;background:transparent;color:white;border:0} .ytp-right-controls button:disabled{opacity:.4}</style>
@@ -66,7 +79,7 @@ def mock(ws):
         msg = json.loads(raw)
         messages.append(msg)
         ws.send(json.dumps(dict(ready=True) if 'target' in msg else
-                           dict(seq=msg['seq'], original='Test voice', translation='測試字幕')))
+                           dict(seq=msg['seq'], original='Test voice', translation='測試字幕' if '--revision' not in sys.argv or msg['seq']%3==1 else '新測試即時字幕')))
 
 def run():
     with ExitStack() as stack:
@@ -83,6 +96,9 @@ def run():
                             script['matches'] = ['http://127.0.0.1/*']
                     data = json.dumps(manifest).encode()
                 if name == 'background.js':
+                    # The guide opens a foreground tab and freezes CSS transitions
+                    # on the hidden player. It has its own guide-firefox test.
+                    data = data.replace(b'await openFirstInstallSetup();', b'return;')
                     # No real provider requests for fixture captions.
                     data=b"globalThis.fetch = async () => { throw Error('Offline fixture'); };\n"+data
                 if name == 'content.js':
@@ -139,8 +155,7 @@ if (location.search==='?test') {
             stack.callback(ws.shutdown)
         opt = webdriver.FirefoxOptions()
         opt.add_argument('-headless')
-        opt.add_argument('-url')
-        opt.add_argument('about:blank')
+        opt.page_load_strategy = 'eager'
         opt.add_argument('--width=1280')
         opt.add_argument('--height=800')
         opt.set_preference('media.autoplay.default', 0)
@@ -160,7 +175,7 @@ if (location.search==='?test') {
                 except NoSuchWindowException:
                     continue
             return False
-        time.sleep(3)
+        d.get('about:blank')
         WebDriverWait(d, 35).until(initial_window)
         d.install_addon(str(xpi), temporary=True)
         if '--manager' in sys.argv:
@@ -174,12 +189,13 @@ if (location.search==='?test') {
             print('Native host status and requested action verified')
             return
         d.get(f'http://127.0.0.1:{http.server_port}/watch?v=test')
-        wait = WebDriverWait(d, 100 if real else 14)
+        wait = WebDriverWait(d, 100 if real else 35)
         js = d.execute_script
         def get(selector):
             return d.find_element(By.CSS_SELECTOR, selector)
         try:
             wait.until(lambda _: get('.ytbbi-player-toggle'))
+            assert js('return document.visibilityState') == 'visible'
             assert not d.find_elements(By.CSS_SELECTOR,'.ytbbi-voice')
             js("dispatchEvent(new Event('qa-enable'))")
             ai = wait.until(lambda _: get('.ytbbi-voice'))
@@ -208,7 +224,24 @@ if (location.search==='?test') {
             print('CC on, [Music], manual only:',ai.get_attribute('title'),flush=True)
             if '--screens' in sys.argv:
                 get('.ytp-right-controls').screenshot(str(root / 'dist/voice-music.png'))
+            def confirm_language(first=False):
+                from selenium.webdriver.support.ui import Select
+                selector = wait.until(lambda _:get('.ytbbi-language-dialog select'))
+                assert ai.get_attribute('aria-pressed')=='false'
+                if first:
+                    assert selector.get_attribute('value')=='auto'
+                    assert cc.get_attribute('aria-pressed')=='true'
+                    if '--screens' in sys.argv:
+                        get('.ytbbi-language-dialog').screenshot(str(root/'dist/voice-language.png'))
+                    Select(selector).select_by_value('en')
+                else:
+                    assert selector.get_attribute('value')=='en'
+                get('.ytbbi-language-dialog .ytbbi-confirm').click()
             ai.click()
+            wait.until(lambda _:get('.ytbbi-language-dialog button')).click()
+            assert cc.get_attribute('aria-pressed')=='true'
+            ai.click()
+            confirm_language(True)
             wait.until(lambda _:cc.get_attribute('aria-pressed')=='false')
             print('CC off before AI captions',flush=True)
             if webm:
@@ -245,10 +278,17 @@ if (location.search==='?test') {
                 print('offline fallback OK')
                 return
             def caption(_):
-                if ai.get_attribute('aria-pressed') == 'false':
+                # Read the button and this short-lived caption in the same frame.
+                active, text = js('''const card=document.querySelector(".ytbbi-visible");
+                    const line=card?.querySelector(".ytbbi-translation");
+                    const visible=line?.checkVisibility({opacityProperty:true,visibilityProperty:true})
+                        && line.getBoundingClientRect().width>0;
+                    return [arguments[0].getAttribute("aria-pressed"),visible &&
+                        [card.querySelector(".ytbbi-original")?.innerText,line.innerText]]''', ai)
+                if active == 'false':
                     raise AssertionError(js('return document.body.innerText'))
-                return get('.ytbbi-visible .ytbbi-translation').text
-            wait.until(caption)
+                return text if text and text[1] else False
+            original_text, translation_text = wait.until(caption)
             if '--screens' in sys.argv:
                 time.sleep(1.1)
                 get('#movie_player').screenshot(str(root/'dist/voice-player.png'))
@@ -267,6 +307,7 @@ if (location.search==='?test') {
                 other = wait.until(lambda _: get('.ytbbi-voice'))
                 js('document.querySelector("video").play()')
                 other.click()
+                confirm_language()
                 wait.until(lambda _: get('.ytbbi-visible .ytbbi-translation').text)
                 assert original == hosts()
                 d.close()
@@ -275,11 +316,17 @@ if (location.search==='?test') {
                 print('Shared host across tabs, first tab retained', original, flush=True)
             if '--screens' in sys.argv:
                 get('.ytp-right-controls').screenshot(str(root / 'dist/voice-active.png'))
-            print('Firefox captions', get('.ytbbi-original').text, get('.ytbbi-translation').text, flush=True)
+            print('Firefox captions', original_text, translation_text, flush=True)
             if not real:
-                assert messages[1]['pcm'] and get('.ytbbi-translation').text == '測試字幕'
+                assert messages[0]['source']=='en' and messages[1]['pcm'] and translation_text == '測試字幕'
+                if '--revision' in sys.argv:
+                    wait.until(lambda _:js("""const marks=[...document.querySelectorAll('.ytbbi-translation .ytbbi-revision')];
+                        return marks.map(m=>m.textContent).join('|')==='新|即時' &&
+                          marks.every(m=>getComputedStyle(m).textDecorationStyle==='dashed')"""))
+                    get('#movie_player').screenshot(str(root/'dist/voice-revision.png'))
+                    print('PASS inline revision')
             js('document.querySelector("video").currentTime=1')
-            wait.until(lambda _: not get('.ytbbi-translation').text)
+            wait.until(lambda _: not caption(None))
             ai.click()
             assert ai.get_attribute('aria-pressed') == 'false'
             if '--multi' in sys.argv:
@@ -295,10 +342,12 @@ if (location.search==='?test') {
             assert failed_cc.wait(timeout=8), 'Missing timed-text failure'
             if '--popup' in sys.argv:
                 js("window.dispatchEvent(new Event('qa-open'))")
+                confirm_language()
                 wait.until(lambda _: ai.get_attribute('aria-pressed') == 'true')
                 print('popup started capture', flush=True)
             else:
                 ai.click()
+                confirm_language()
             wait.until(caption)
             if '--screens' in sys.argv:
                 time.sleep(1.1)
@@ -313,12 +362,15 @@ if (location.search==='?test') {
                 WebDriverWait(d, 10).until(lambda _: not hosts())
                 js('history.pushState({}, "", "/watch?v=test")')
                 wait.until(lambda _: get('.ytbbi-voice')).click()
+                confirm_language()
                 WebDriverWait(d, 8).until(lambda _: hosts())
                 get('.ytbbi-voice').click()
                 WebDriverWait(d, 10).until(lambda _: not hosts())
                 print('Cold start cancellation released host')
         except Exception:
-            print(js('return document.body.innerText'), messages and len(messages), flush=True)
+            print(js('''return [document.body.innerText,document.visibilityState,
+                ...Array.from(document.querySelectorAll(".ytbbi-overlay"), e=>[e.className,
+                  getComputedStyle(e).opacity,e.getBoundingClientRect().toJSON()])]'''),len(messages),flush=True)
             raise
 
 if __name__ == '__main__':

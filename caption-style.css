@@ -1,0 +1,59 @@
+/* Keep the card's hit area and drag geometry, including in Shorts. */
+html.ytbbi-outline :is(.ytbbi-overlay, .tbt-twitch-overlay) :is(.ytbbi-card, .tbt-twitch-card) {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Paint the stroke behind the fill so small CJK strokes stay white. */
+html.ytbbi-outline :is(.ytbbi-original, .ytbbi-translation, .ytbbi-status,
+  .tbt-twitch-original, .tbt-twitch-translation, .tbt-twitch-status),
+.ytbbi-outline-sample {
+  color: #fff;
+  opacity: 1;
+  paint-order: stroke fill;
+  -webkit-text-stroke: clamp(1.7px, .125em, 3.5px) rgba(66, 44, 34, .90);
+  letter-spacing: .055em;
+  line-height: 1.46;
+  text-shadow:
+    0 0 .08em rgba(40, 26, 20, .95),
+    0 .065em .16em rgba(40, 26, 20, .90),
+    0 0 .30em rgba(34, 22, 16, .82);
+}
+
+html.ytbbi-outline :is(.ytbbi-word, .tbt-twitch-word) {
+  letter-spacing: inherit;
+  paint-order: inherit;
+  -webkit-text-stroke: inherit;
+  text-shadow: inherit;
+}
+
+dialog.ytbbi-language-dialog {
+  margin: auto; padding: 22px; width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box;
+  color-scheme: dark; color: #f4faf7; background: #17211e;
+  border: 1px solid #40534b; border-radius: 18px; box-shadow: 0 16px 54px #0008;
+  font: 600 16px/1.5 system-ui, sans-serif; text-align: left;
+}
+dialog.ytbbi-language-dialog::backdrop { background: #070f1066; }
+.ytbbi-language-dialog label { display: grid; gap: 12px; }
+.ytbbi-language-dialog :is(select,button) {
+  appearance: auto; font: inherit; font-size: 15px; color: inherit; min-height: 42px;
+  padding: 8px 12px; border: 1px solid #52655e; border-radius: 10px;
+  cursor: pointer; background: #23312b; min-width: 0;
+}
+.ytbbi-language-dialog div { display: flex; gap: 10px; margin-top: 20px; }
+.ytbbi-language-dialog button.ytbbi-confirm { flex: 1; background: #14734e; border-color: #229563; }
+.ytbbi-language-dialog :focus-visible { outline: 2px solid #80eac2; outline-offset: 2px; }
+.ytbbi-language-dialog button:hover { filter: brightness(1.18); }
+:is(.ytbbi-overlay,.tbt-twitch-overlay) .ytbbi-revision {
+  font: inherit; letter-spacing: inherit; color: inherit;
+  text-decoration: underline dashed currentColor max(2px, .09em);
+  text-underline-offset: .16em; text-decoration-skip-ink: none;
+  animation: ytbbi-revision-fade 2s forwards;
+}
+@keyframes ytbbi-revision-fade {
+  0%, 70% { text-decoration-color: currentColor; }
+  100% { text-decoration-color: transparent; }
+}

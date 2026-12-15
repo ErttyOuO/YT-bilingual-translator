@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>圖解入門指南 · YT Bilingual Translator</title>
+  <link rel="icon" href="../icons/brand-cc-48.png">
+  <link rel="stylesheet" href="../caption-style.css">
+  <link rel="stylesheet" href="guide.css">
+  <script src="../i18n.js" defer></script>
+  <script src="guide.js" defer></script>
+</head>
+<body>
+  <header class="wrap">
+    <strong><img src="../icons/brand-cc-128.png" width="42" height="42" alt="">YT Bilingual Translator</strong>
+    <select id="language" aria-label="Language"></select>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div>
+        <strong class="tag" data-ui="guideTitle"></strong>
+        <h1 data-t="headline"></h1>
+        <p data-t="intro"></p>
+        <a class="jump" href="#start"><span data-t="start"></span> ↓</a>
+      </div>
+      <figure>
+        <img width="1195" height="672" src="../docs/assets/youtube-calculus.png" alt="English CC + 繁體中文">
+        <figcaption>3Blue1Brown · The essence of calculus　/　0:31 · <a href="https://www.youtube.com/watch?v=WUvTyaaNkzM&amp;t=31s" target="_blank" rel="noopener noreferrer"><span data-t="watch"></span> ↗</a></figcaption>
+      </figure>
+    </section>
+    <div class="steps wrap" id="start">
+      <section>
+        <div>
+          <h2><span>01</span><b data-t="start"></b></h2>
+          <ol>
+            <li data-t="cc"></li>
+            <li data-t="source"></li>
+            <li data-t="toggle"></li>
+          </ol>
+          <p data-t="same"></p>
+        </div>
+        <div class="controls">
+          <div class="toolbar">
+            <span aria-hidden="true">▶</span><span>0:31</span><strong>CC</strong>
+            <img src="../icons/brand-cc-48.png" width="36" height="36" alt="YT Bilingual Translator">
+            <span aria-hidden="true">⚙</span>
+          </div>
+          <small data-t="settings"></small>
+        </div>
+      </section>
+      <section>
+        <div>
+          <h2><span>02</span><b data-t="style"></b></h2>
+          <p data-t="adjust"></p>
+          <p data-t="drag"></p>
+        </div>
+        <div class="demo">
+          <div class="sky"><div id="sample">The sun is rising.<br><b>太陽升起了。</b></div></div>
+          <div class="switch">
+            <button type="button" data-ui="captionBox" aria-pressed="true"></button>
+            <button type="button" data-ui="captionOutline" aria-pressed="false"></button>
+          </div>
+          <small data-t="preview"></small>
+        </div>
+      </section>
+      <section>
+        <div>
+          <h2><span>03</span><b data-t="learn"></b></h2>
+          <blockquote>… as <u>broad</u> as calculus …</blockquote>
+          <p data-t="lookup"></p>
+          <p data-t="save"></p>
+        </div>
+        <img class="word" loading="lazy" src="../docs/assets/youtube-word-card.png" width="451" height="524" alt="broad · 廣闊">
+      </section>
+    </div>
+    <aside class="wrap">
+      <h2 data-t="help"></h2>
+      <details open><summary data-t="missing"></summary><p data-t="checks"></p></details>
+      <details><summary data-t="other"></summary><p data-t="sites"></p></details>
+      <details><summary><span data-t="ai"></span> · Beta</summary><p data-ui="voiceBetaNote"></p><p data-t="voice"></p></details>
+      <details><summary data-t="data"></summary><p data-t="privacy"></p>
+        <a href="https://github.com/ErttyOuO/YT-bilingual-translator/blob/main/PRIVACY.md">PRIVACY.md ↗</a>
+      </details>
+    </aside>
+  </main>
+  <footer>
+    <div class="wrap">
+      <div>
+        <h3 data-t="author"></h3>
+        <strong>貳緹 · ErttyOuO</strong>
+        <p><a href="https://github.com/ErttyOuO">GitHub ↗</a>　<a href="https://addons.mozilla.org/zh-TW/firefox/user/16327181/">Firefox Add-ons ↗</a></p>
+        <a href="https://github.com/ErttyOuO/YT-bilingual-translator/issues" data-t="issues"></a>
+      </div>
+      <div>
+        <h3 data-t="credits"></h3>
+        <p data-t="thanks"></p>
+        <ul>
+          <li><a href="https://github.com/ek0519/Transcribe-2.0">Transcribe 2.0 · ek0519</a></li>
+          <li><a href="https://github.com/mengxi-ream/read-frog">Read Frog · mengxi-ream</a></li>
+          <li><a href="https://github.com/rxliuli/bilingualtube">BilingualTube · rxliuli</a></li>
+          <li><a href="https://github.com/orange2ai/youtube-subtitle-translator">YouTube Subtitle Translator · orange2ai</a></li>
+          <li><a href="https://github.com/garywill/multi-subs-yt">multi-subs-yt · garywill</a></li>
+          <li><a href="https://github.com/wangruofeng/youtube-live-translate">youtube-live-translate · wangruofeng</a></li>
+          <li><a href="https://github.com/reza-nzri">yt-dual-sub · reza-nzri</a></li>
+        </ul>
+        <details>
+          <summary data-t="libraries"></summary>
+          <ul>
+            <li><a href="https://github.com/nk2028/opencc-js">opencc-js</a></li>
+            <li><a href="https://github.com/browsermt/bergamot-translator">Bergamot Translator</a></li>
+            <li><a href="https://github.com/mlc-ai/web-llm">WebLLM</a></li>
+            <li><a href="https://github.com/mlc-ai/binary-mlc-llm-libs">MLC WebGPU WASM</a></li>
+          </ul>
+        </details>
+        <a href="https://github.com/ErttyOuO/YT-bilingual-translator">GitHub · YT Bilingual Translator ↗</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

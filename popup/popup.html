@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title data-i18n="appTitle">YouTube 雙語字幕</title>
   <link rel="stylesheet" href="popup.css" />
+  <link rel="stylesheet" href="../caption-style.css" />
 </head>
 <body>
   <main class="app">
@@ -47,7 +48,7 @@
             <select id="onboardingTargetLang" class="target-language-select"></select>
           </label>
           <p class="onboarding-hint" data-i18n="onboardingDefaultBilingual">未修改時，預設顯示英文原文與繁體中文字幕。</p>
-          <div class="voice-links"><span data-i18n="voiceOptional">選用 · Windows AI 語音字幕</span>
+          <div class="voice-links"><span><span data-i18n="voiceOptional">選用 · Windows AI 語音字幕</span> <span class="beta">Beta</span></span>
             <a id="voiceWelcome" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="voiceDownload">下載安裝程式</a>
           </div>
           <div class="button-row">
@@ -62,7 +63,7 @@
       <button type="button" class="tab active" data-panel="panel-general" data-i18n="tabGeneral">一般</button>
       <button type="button" class="tab" data-panel="panel-translation" data-i18n="tabTranslation">翻譯</button>
       <button type="button" class="tab" data-panel="panel-subtitle" data-i18n="tabSubtitle">字幕</button>
-      <button type="button" class="tab" data-panel="panel-voice" data-i18n="voiceTab">AI 字幕</button>
+      <button type="button" class="tab" data-panel="panel-voice"><span data-i18n="voiceTab">AI 字幕</span> <span class="beta">Beta</span></button>
       <button type="button" class="tab" data-panel="panel-learning" data-i18n="tabLearning">學習</button>
       <button type="button" class="tab" data-panel="panel-performance" data-i18n="tabPerformance">效能</button>
       <button type="button" class="tab" data-panel="panel-advanced" data-i18n="tabAdvanced">進階</button>
@@ -112,6 +113,7 @@
 
       <section class="section card compact-actions">
         <h2 data-i18n="quickActionsSection">快速操作</h2>
+        <a id="guideLink" href="../guide/index.html" target="_blank" rel="noopener noreferrer" data-i18n="guideTitle">圖解入門指南</a>
         <button id="testTranslation" type="button" class="wide secondary" data-i18n="testProvider">測試目前翻譯來源</button>
         <button id="clearTranslationCache" type="button" class="wide secondary" data-i18n="clearTranslationCache">清除翻譯快取</button>
       </section>
@@ -119,7 +121,8 @@
 
     <section id="panel-voice" class="panel">
       <section class="section card">
-        <h2 data-i18n="voiceHeading">在播放器顯示 AI 辨識按鈕</h2>
+        <h2><span data-i18n="voiceHeading">在播放器顯示 AI 辨識按鈕</span> <span class="beta">Beta</span></h2>
+        <small data-i18n="voiceBetaNote"></small>
         <label class="voice-row">YouTube<input type="checkbox" id="youtubeVoice" /></label>
         <label class="voice-row">Twitch<input type="checkbox" id="twitchVoice" /></label>
         <small data-i18n="voicePrivacy">點擊 AI 才開始辨識。關閉開關會停止該平台的辨識。</small>
@@ -306,6 +309,21 @@
       </section>
       <section class="section card">
         <h2 data-i18n="appearanceSection">字幕外觀</h2>
+        <fieldset class="caption-styles">
+          <legend data-i18n="captionStyle">字幕樣式</legend>
+          <div>
+            <label>
+              <span class="caption-preview" aria-hidden="true"><b>Aa</b></span>
+              <input type="radio" name="captionStyle" id="captionBox" value="box" checked />
+              <span data-i18n="captionBox">黑底白字</span>
+            </label>
+            <label>
+              <span class="caption-preview" aria-hidden="true"><b class="ytbbi-outline-sample">Aa</b></span>
+              <input type="radio" name="captionStyle" id="captionOutline" value="outline" />
+              <span data-i18n="captionOutline">白字細框＋陰影</span>
+            </label>
+          </div>
+        </fieldset>
         <label class="range"><span><span data-i18n="fontSize">字幕大小</span> <b id="fontSizeLabel"></b></span><input id="fontSize" type="range" min="12" max="34" step="1" /></label>
         <label class="range"><span><span data-i18n="bottomPercent">字幕高度</span> <b id="bottomPercentLabel"></b></span><input id="bottomPercent" type="range" min="5" max="40" step="1" /></label>
         <label class="range"><span><span data-i18n="maxWidthPercent">字幕寬度</span> <b id="maxWidthPercentLabel"></b></span><input id="maxWidthPercent" type="range" min="60" max="100" step="1" /></label>
