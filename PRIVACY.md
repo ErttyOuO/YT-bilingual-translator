@@ -2,6 +2,12 @@
 
 YT 雙語字幕翻譯器是一個在瀏覽器本機執行的擴充功能，支援 YouTube、Twitch Live 原生字幕及 Niconico 彈幕。它不需要建立帳號，不主動追蹤使用者，也不販售資料。
 
+## Google Gemini 雲端轉錄（選用）
+
+預設不會將音訊送至 Google。選用雲端引擎並在播放器確認後，外掛將 YouTube 或 Twitch 的播放音訊切成短段送至 Google Gemini API（含可取得的預讀片段），不使用麥克風。逐字稿依翻譯設定送至選定的翻譯及備援服務。停止、切換影片或離開頁面會停止送出新音訊，已送出的資料仍適用 [Google 條款](https://ai.google.dev/gemini-api/terms)。免費服務的輸入及輸出可能用於改善產品。請勿傳送敏感內容。
+
+轉錄金鑰與翻譯金鑰分開存於 Firefox 擴充功能本機儲存空間。偵測模型只會向 Google 查詢清單，不會送出音訊。切回本機可保留金鑰，按「清除轉錄金鑰並改回本機」可移除。當次音訊時長估算只在記憶體保留，不查詢帳單。
+
 ## YouTube 與 Twitch 直播本機 AI 語音字幕（選用）
 
 YouTube 頁面會在記憶體保留 WebM 音訊格式標頭。啟用 AI 後，若播放器提供可解碼的後續音訊片段，外掛會在記憶體中預先辨識，依播放時間顯示，結束工作階段即捨棄。直播和不支援的格式使用即時分段辨識。
@@ -23,7 +29,9 @@ YouTube 頁面會在記憶體保留 WebM 音訊格式標頭。啟用 AI 後，�
 
 Bergamot 的模型檔案使用外掛的 IndexedDB，模型清單保存在 storage.local。Qwen 的 WebLLM 資料使用 IndexedDB，下載完成標記使用 Cache Storage。可從「進階 → 模型儲存與移除」刪除兩種瀏覽器模型。清除翻譯快取只清除譯文。
 
-Windows 的語音模型、專屬執行環境和快取位於 `%LOCALAPPDATA%\YTBI-Voice`。移除 Firefox 外掛時此目錄和目前使用者的 Native Messaging 登錄項目仍會保留。請參閱[完整移除說明](voice/README.md#完整移除)。
+選用人聲分離時，安裝程式從 PyPI 下載 DirectML 執行環境，從 GitHub 或備援 Hugging Face 下載模型。遊戲與歌曲共用本機模型，分離過程不會上傳音訊。
+
+Windows 的語音模型、專屬執行環境和快取位於 `%LOCALAPPDATA%\YTBI-Voice`。移除 Firefox 外掛時此目錄和目前使用者的 Native Messaging 登錄項目仍會保留。請參閱[完整移除說明](windows/README.md#完整移除)。
 
 ## 可能送出的外部請求
 

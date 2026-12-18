@@ -42,6 +42,8 @@ class Speech:
         feed.update({k:np.empty((1,4,0,128),'f') for k in self.state})
         prefix=self.meta['prompts'][source or 'auto']['verbatim']
         output=[]
+        loss=0.0
+        self.confidence=0.0
         limit=min(self.meta['max_length'],max(96,32+len(pcm)//2000))
         self.limited=False
         for j in range(limit):
@@ -52,11 +54,15 @@ class Speech:
             if j+1>=len(prefix):
                 new=int(np.argmax(logits[0,-1]))
                 if new==self.meta['eos_token_id']:break
+                if getattr(self,'measure',False):
+                    scores=logits[0,-1]
+                    loss+=float(np.log(np.sum(np.exp(scores-scores[new]))))
                 output.append(new)
                 if len(output)>=48 and len(output)%4==0:
                     if any(output[-w:]*4==output[-4*w:] for w in range(4,min(25,len(output)//4+1))):
                         self.limited=True
                         break
         else:self.limited=True
+        if output:self.confidence=-loss/len(output)
         return self.tok.decode(output,skip_special_tokens=True).strip()
 

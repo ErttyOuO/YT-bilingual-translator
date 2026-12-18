@@ -4659,7 +4659,7 @@
           if (_sender.id !== EXT.runtime.id || _sender.url?.split(/[?#]/, 1)[0] !== EXT.runtime.getURL('popup/popup.html')) return false;
           const available = !!voice?.available() && !!getVideoElement() && !!getVideoId();
           if (available && message.type === 'YTBBI_VOICE_TOGGLE' && message.videoId === getVideoId()) voice.toggle();
-          sendResponse({ available, videoId: getVideoId(), active: !!voice?.active, loading: !!voice?.loading });
+          sendResponse({ available, videoId: getVideoId(), active: !!voice?.active, loading: !!voice?.loading, speechUsage: voice?.speechUsage });
           return false;
         }
         if (!message || message.type !== 'YTBBI_SETTINGS_UPDATED') return false;

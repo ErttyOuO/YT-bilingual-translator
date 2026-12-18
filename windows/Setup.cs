@@ -12,7 +12,7 @@ using System.Web.Script.Serialization;
 
 [assembly: AssemblyTitle("YT Bilingual Translator — Windows AI")]
 [assembly: AssemblyProduct("YT Bilingual Translator")]
-[assembly: AssemblyVersion("0.66.0.0")]
+[assembly: AssemblyVersion("0.69.0.0")]
 
 partial class Setup {
 #if QA
@@ -121,7 +121,13 @@ partial class Setup {
             p.ErrorDataReceived+=(o,e)=>{if(!String.IsNullOrWhiteSpace(e.Data)) last=e.Data;};
             lock(sync) { Check(); p.Start(); child=p; }
             p.BeginErrorReadLine();
-            p.StandardOutput.ReadToEnd();
+            string line;
+            while((line=p.StandardOutput.ReadLine())!=null) {
+                int n;
+                if(line.EndsWith("%") && Int32.TryParse(line.TrimEnd('%'),out n)){
+                    percent=Math.Min(100,Math.Max(0,n));detail="目前檔案 "+percent+"%";
+                }
+            }
             p.WaitForExit();
             lock(sync) child=null;
             Check();
@@ -186,6 +192,24 @@ partial class Setup {
         }
         File.Delete(file);
     }
+    bool vocals,updateOnly;
+    static bool HasVocals(){
+        return File.Exists(At(@"engine\vocals\voc-ft.onnx")) &&
+            File.Exists(At(@"engine\vocals\dml\onnxruntime\__init__.py"));
+    }
+    void CopyEngine(string from,string to) {
+        Directory.CreateDirectory(to);
+        foreach(string path in Directory.EnumerateFileSystemEntries(from)) {
+            Check();
+            string name=Path.GetFileName(path);
+            if(name=="vocals" || name=="__pycache__")continue;
+            var attr=File.GetAttributes(path);
+            if((attr&FileAttributes.ReparsePoint)!=0)throw new IOException("請移除安裝目錄中的連結。");
+            string dest=Path.Combine(to,name);
+            if((attr&FileAttributes.Directory)!=0)CopyEngine(path,dest);
+            else File.Copy(path,dest);
+        }
+    }
     void Prepare(string choice) {
         string engine=TempFile("engine");
         Directory.CreateDirectory(engine);
@@ -194,7 +218,10 @@ partial class Setup {
         using(var reader=new StreamReader(Resource("packages.json")))all=json.Deserialize<Asset[]>(reader.ReadToEnd());
         var assets=all.Where(x=>x.kind!="boost" || choice=="Boost").ToArray();
         int index=0;
-        foreach(var a in assets) {
+        if(updateOnly) {
+            Stage("沿用現有 Windows AI 與模型");
+            CopyEngine(At("engine"),engine);
+        } else foreach(var a in assets) {
             Stage((++index)+" / "+assets.Length+"   "+a.name);
             if(a.kind=="model") {
                 string path=Path.Combine(engine,a.name);
@@ -212,8 +239,15 @@ partial class Setup {
             }
         }
         File.WriteAllText(Path.Combine(engine,@"python\python312._pth"),"python312.zip\r\n.\r\nLib/site-packages\r\n..\r\n",Encoding.ASCII);
-        foreach(string f in new[]{"cores.py","speech.py","host.py","lite.py","lifetime.py","check.py","demo.wav"})
+        foreach(string f in new[]{"cores.py","speech.py","host.py","lite.py","lifetime.py","check.py","demo.wav","vocal_setup.py","vocal_worker.py","enhance.py"})
             using(var src=Resource(f))using(var dst=File.Create(Path.Combine(engine,f)))src.CopyTo(dst);
+        if(vocals){
+            string python=Path.Combine(engine,@"python\python.exe");
+            Stage("下載共用人聲分離元件");
+            Run(python,@"engine\vocal_setup.py");
+            Stage("驗證人聲分離與 DirectML");
+            Run(python,@"engine\vocal_worker.py --check");
+        }
         Stage("測試語音辨識與繁中翻譯");
         Run(Path.Combine(engine,@"python\python.exe"),@"engine\check.py "+choice);
         File.WriteAllText(TempFile("edition"),choice);

@@ -33,7 +33,7 @@ $argsList=@('/win32icon:dist\voice.ico','/nologo','/platform:x64','/codepage:650
   '/r:System.Web.Extensions.dll',
   '/resource:windows\packages.json,packages.json',
   '/resource:icons\brand-cc-96.png,logo.png')
-foreach($file in 'host.py','lite.py','cores.py','lifetime.py','speech.py','demo.wav','check.py') {
+foreach($file in 'host.py','lite.py','cores.py','lifetime.py','speech.py','demo.wav','check.py','vocal_setup.py','vocal_worker.py','enhance.py') {
     $argsList+="/resource:windows\lite\$file,$file"
 }
 if($QA) { $argsList+=@('/define:QA','/target:exe','/out:dist\VoiceQA.exe') }

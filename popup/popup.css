@@ -559,3 +559,24 @@ button:focus-visible, select:focus-visible { outline: 2px solid Highlight; outli
   font:700 10px/1.15 system-ui,sans-serif;
   vertical-align:middle;
 }
+
+#speechCloud[hidden], #voiceManager[hidden], #transcribeClear[hidden] { display:none; }
+#speechCloud { display:grid; gap:10px; margin-top:10px; }
+#speechCloud label {display:grid;gap:5px;min-width:0}
+.speech-price {padding:10px;border-radius:10px;background:rgba(60,170,130,.10);display:grid;gap:5px;font-size:12px}
+#speechStatus {display:block;margin-top:6px}
+#transcribeClear {margin-top:8px}
+
+.speech-price a {color:inherit;text-underline-offset:3px}
+#speechUsage[hidden], #voiceQuick[hidden] {display:none}
+#speechUsage {display:block;margin-bottom:8px}
+#speechCloud :is(input,button,select), #transcribeClear {scroll-margin-block:110px}
+
+#panel-voice .compact-actions:has(#voiceQuick[hidden]) {display:none}
+#transcribeClear {background:transparent;color:inherit;border:1px solid #899d9580;font-size:13px}
+
+#voiceManager {display:grid;gap:7px;margin-top:12px}
+#voiceManager .field,#voiceManager p {margin:0}
+#vocalState {font-weight:600}
+#voiceManager .voice-links {margin-top:2px}
+#voiceManager[data-needed] #voiceSetup {order:-1;background:#15734e;color:white;border-radius:8px;padding:7px 10px;text-decoration:none}

@@ -1286,7 +1286,7 @@
           const videoId = getChannelKey();
           const available = !!voice?.available();
           if (available && message.type === 'YTBBI_VOICE_TOGGLE' && videoId === message.videoId) voice.toggle();
-          sendResponse({available,videoId,active:!!voice?.active,loading:!!voice?.loading});
+          sendResponse({available,videoId,active:!!voice?.active,loading: !!voice?.loading, speechUsage: voice?.speechUsage});
           return false;
         }
         if (!message || message.type !== 'YTBBI_SETTINGS_UPDATED') return false;

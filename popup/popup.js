@@ -34,8 +34,8 @@
     azureTranslatorRegion: '',
     bergamotCloudFallback: false,
     geminiApiKey: '',
-    geminiPrimaryModel: '',
-    geminiFallbackModel: '',
+    geminiPrimaryModel: 'gemini-3.5-flash-lite',
+    geminiFallbackModel: 'gemini-3.5-flash',
     geminiModelFailover: true,
     cloudV3ProxyUrl: '',
     libreTranslateUrl: 'https://libretranslate.com',
@@ -469,6 +469,10 @@
       const selected = $(selectId)?.value || '';
       const info = $(infoId);
       if (!info) return;
+      if (selected==='gemini-3.5-flash') {
+        info.textContent=t('speechAlias');
+        return;
+      }
       const model = getGeminiModelById(selected);
       if (!model) {
         info.textContent = selected ? t('geminiModelNotLoaded') : '';
@@ -519,14 +523,13 @@
     });
 
     if (oldPrimary && geminiModelsCache.some((model) => model.id === oldPrimary)) primary.value = oldPrimary;
+    else if (oldPrimary) ensureGeminiModelOption(primary,oldPrimary);
     else if (geminiModelsCache.length) primary.value = geminiModelsCache[0].id;
 
     if (oldFallback && oldFallback !== primary.value && geminiModelsCache.some((model) => model.id === oldFallback)) {
       fallback.value = oldFallback;
-    } else {
-      const next = geminiModelsCache.find((model) => model.id !== primary.value);
-      fallback.value = next?.id || '';
-    }
+    } else if (oldFallback && oldFallback!==primary.value) ensureGeminiModelOption(fallback,oldFallback,true);
+    else fallback.value = '';
     updateGeminiModelInfo();
   };
 
@@ -739,7 +742,8 @@
   };
 
   const reset = async () => {
-    await storageSet(DEFAULT_SETTINGS);
+    await storageSet({...DEFAULT_SETTINGS,voiceEngine:'local',voiceMode:'normal',transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'});
+    renderSpeech({});
     writeForm(DEFAULT_SETTINGS);
     applyI18n();
     await notifyActiveSupportedTab();
@@ -922,6 +926,95 @@
 
   // Only the current YouTube watch tab can start a capture. A stale popup
   // must never start capture after a navigation to another video.
+  let speechRevision=0;
+  const speechRate = id => id==='gemini-transcribe-1' ? .0032 : .005;
+  function speechPrice() {
+    const id=$('transcribeModel').value;
+    const rate=speechRate(id);
+    $('speechCost').textContent=[10,60].map(n=>n+' min ≈ US$'+(n*rate).toFixed(2)).join('  ·  ');
+    $('speechRates').href='https://aistudio.google.com/docs/models/'+id+'#pricing';
+  }
+  function speechOptions(ids,selected) {
+    const select=$('transcribeModel');
+    select.replaceChildren(...ids.map(id=>new Option(id==='gemini-transcribe-1' ? 'Gemini Transcribe 1' : 'Gemini 3.5 Transcribe',id)));
+    if (ids.includes(selected)) select.value=selected;
+    speechPrice();
+  }
+  function renderSpeech(settings) {
+    speechRevision++;
+    $('voiceEngine').value=settings.voiceEngine==='gemini'?'gemini':'local';
+    $('voiceMode').value=settings.voiceMode || 'normal';
+    updateMode();
+    $('speechCloud').hidden=$('voiceEngine').value==='local';
+    $('voiceManager').hidden=!$('speechCloud').hidden;
+    $('transcribeClear').hidden=!settings.transcribeKey;
+    $('transcribeKey').value=settings.transcribeKey || '';
+    speechOptions(['gemini-3.5-transcribe','gemini-transcribe-1'],settings.transcribeModel);
+    $('speechStatus').textContent='';
+  }
+  let vocalReady=false;
+  function updateMode() {
+    const mode=$('voiceMode').value || 'normal';
+    const hint=$('modeHint');
+    hint.dataset.i18n='mode'+mode[0].toUpperCase()+mode.slice(1)+'Hint';
+    hint.textContent=t(hint.dataset.i18n);
+    const state=$('vocalState');
+    const needed=mode!=='normal' && !vocalReady;
+    $('voiceManager').toggleAttribute('data-needed',needed || $('voiceFolder').hidden);
+    state.dataset.i18n=vocalReady?'modeReady':needed?'modeMissing':'';
+    state.hidden=!state.dataset.i18n;
+    state.textContent=state.hidden?'':t(state.dataset.i18n);
+    if(state.hidden) delete state.dataset.i18n;
+  }
+  function bindSpeech() {
+    $('voiceMode').onchange=async()=>{
+      updateMode();
+      await storageSet({voiceMode:$('voiceMode').value});
+      $('speechStatus').textContent=t('modeNext');
+    };
+    $('voiceRefresh').onclick=async()=>{
+      await bindVoiceManager();
+      await bindVoiceQuickAction();
+    };
+    const status=$('speechStatus'), key=$('transcribeKey'), model=$('transcribeModel');
+    const clear=async remove=>{
+      speechRevision++;
+      await storageSet(remove ? {voiceEngine:'local',transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'} : {voiceEngine:'local'});
+      renderSpeech(await storageGet(['voiceEngine','voiceMode','transcribeKey','transcribeModel']));
+      status.textContent=t('statusSaved');
+    };
+    $('voiceEngine').onchange=async e=>{
+      if (e.target.value==='local') return clear(false);
+      $('speechCloud').hidden=false;
+      $('voiceManager').hidden=true;
+      status.textContent=t('speechPending');
+    };
+    $('transcribeClear').onclick=()=>clear(true);
+    key.oninput=()=>{speechRevision++;status.textContent=t('speechPending');};
+    model.onchange=()=>{speechRevision++;speechPrice();status.textContent=t('speechPending');};
+    $('transcribeDetect').onclick=async()=>{
+      const apiKey=key.value.trim(), revision=++speechRevision;
+      if (!apiKey) {status.textContent=t('errNoGeminiKey');return;}
+      status.textContent=t('geminiLoadingModels');
+      try {
+        const response=await sendMessage({type:'YTBBI_TRANSCRIBE_MODELS',apiKey});
+        if (revision!==speechRevision) return;
+        if (!response?.ok) throw Error();
+        const ids=response.models.map(m=>m.id);
+        if (!ids.length) {status.textContent=t('speechEmpty');return;}
+        speechOptions(ids,model.value);
+        status.textContent=t('geminiModelsLoaded',{count:ids.length})+' '+t('speechPending');
+      } catch { if (revision===speechRevision) status.textContent=t('speechError'); }
+    };
+    $('transcribeSave').onclick=async()=>{
+      if (!key.value.trim()) {status.textContent=t('errNoGeminiKey');return;}
+      speechRevision++;
+      await storageSet({voiceEngine:'gemini',transcribeKey:key.value.trim(),transcribeModel:model.value});
+      $('transcribeClear').hidden=false;
+      status.textContent=t('statusSaved');
+    };
+  };
+
   const bindVoiceManager = async () => {
     const info = $('voiceInfo');
     const folder = $('voiceFolder');
@@ -931,6 +1024,7 @@
         const response = await EXT.runtime.sendNativeMessage('com.ytbbi.voice', { id: 0, message: { action } });
         const name = response?.result?.edition;
         if (response?.result?.installed && (name === 'Lite' || name === 'Boost')) {
+          vocalReady=response.result.vocals===true;
           $('voiceEdition').textContent = name === 'Boost' ? 'Lite Boost · NVIDIA' : 'Lite · CPU';
           $('voiceEdition').hidden = false;
         }
@@ -943,8 +1037,16 @@
         info.textContent = t('voiceOffline');
       }
     };
-    if (!await request('status')) return;
-    folder.hidden = false;
+    const installed=await request('status');
+    folder.hidden=!installed;
+    if (!installed) {
+      vocalReady=false;
+      $('voiceEdition').hidden=true;
+      info.dataset.i18n='voiceHint';
+      info.textContent=t('voiceHint');
+    }
+    updateMode();
+    if (!installed) return;
     if (!info.hasAttribute('data-live')) {
       info.dataset.i18n = 'voiceInstalled';
       info.textContent = t('voiceInstalled');
@@ -978,6 +1080,11 @@
       const info = $('voiceInfo');
       const showState = state => {
         render(state.active);
+        const usage=$('speechUsage');
+        const minutes=(state.speechUsage?.seconds || 0)/60;
+        usage.hidden=!state.active || !state.speechUsage;
+        usage.textContent=usage.hidden ? '' : t('speechUsage')+' '+minutes.toFixed(2)+' min ≈ US$'+
+          (minutes*speechRate(state.speechUsage.model)).toFixed(4);
         info.toggleAttribute('data-live', state.active);
         info.dataset.i18n = state.active ? (state.loading ? 'voiceLoading' : 'voiceRunning')
           : $('voiceFolder').hidden ? 'voiceHint' : 'voiceInstalled';
@@ -1071,10 +1178,16 @@
     }
     const stored = await storageGet(DEFAULT_SETTINGS);
     const settings = { ...DEFAULT_SETTINGS, ...stored };
+    if (!settings.geminiPrimaryModel) {
+      settings.geminiPrimaryModel=DEFAULT_SETTINGS.geminiPrimaryModel;
+      settings.geminiFallbackModel ||= DEFAULT_SETTINGS.geminiFallbackModel;
+    }
     if (setupPage && settings.onboardingDone) return openGuide(settings.uiLanguage);
     fillTargetLanguageSelects();
     writeForm(settings);
     applyI18n();
+    renderSpeech(await storageGet(['voiceEngine','voiceMode','transcribeKey','transcribeModel']));
+    bindSpeech();
     $('voiceWelcome').href = globalThis.YTBBI_VOICE_SETUP;
     showOnboardingIfNeeded(settings);
 

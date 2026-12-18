@@ -4,7 +4,7 @@
 
 適用 Windows x64 與桌面版 Firefox。一般 CC 翻譯不需要安裝。請使用含「AI 字幕」頁面的外掛版本。下載連結指向 GitHub main，測試尚未上傳的版本時，使用本目錄隨附的 EXE。
 
-**版本對照**　Firefox 外掛 v0.68.17 搭配 Windows AI 安裝程式 v0.66.0。已安裝舊版的使用者可執行新版安裝程式的「檢查與修復」。新版會在 YouTube 錄播已取得相鄰兩段音訊時，嘗試先辨識再合句翻譯。兩句各自完整時，翻成中文可參照相鄰句，並保留各自的時間。舊版本機服務仍可使用原有逐段翻譯，直播會在本機服務空閒時提前顯示暫定字幕。
+**版本對照**　Firefox 外掛 v0.69.0 搭配 Windows AI 安裝程式 v0.69.0。已安裝舊版的使用者可執行新版安裝程式的「套用元件變更」或「檢查與修復」。新版會在 YouTube 錄播已取得相鄰兩段音訊時，嘗試先辨識再合句翻譯。兩句各自完整時，翻成中文可參照相鄰句，並保留各自的時間。舊版本機服務仍可使用原有逐段翻譯，直播會在本機服務空閒時提前顯示暫定字幕。
 
 ![選擇版本](../docs/assets/windows-setup.png)
 
@@ -26,6 +26,12 @@
 2. 安裝程式會用內附示範音檔做英語辨識和繁體中文翻譯。Boost 還必須成功啟用 CUDA。通過後才會將 Firefox 主機登錄在目前的 Windows 帳戶。
 3. 關閉安裝視窗。在 Firefox 外掛的「AI 字幕」頁開啟 YouTube 或 Twitch。兩個開關預設關閉。Twitch 需同時開啟 Twitch 雙語翻譯，支援直播頻道。
 4. 播放影片後點 AI，選擇語音的語言或「自動偵測」，按「確認並開始」。下次會預選上次確認的語言。再點一次會停止，最後一個辨識分頁停止後釋放模型程序。透過「AI 字幕 → 開啟安裝資料夾」查看執行環境。
+
+## 遊戲實況與歌曲共用人聲分離
+
+在外掛 **AI 字幕 → 本機 Windows AI** 下方開啟安裝程式。維持現有版本、勾選「人聲分離」並套用，會沿用現有語音與翻譯模型。需支援 DirectML 的 GPU，安裝時會做實際推論檢查。額外下載約 92 MB，安裝後約 137 MB。更新時需暫存一份引擎，請依視窗提示預留空間。
+
+回到外掛按「重新檢查」，選擇遊戲實況、歌曲或自動判斷，再啟動 AI。若只需一般對話，停止辨識後重新執行安裝程式，取消勾選人聲分離、套用變更即可移除這個元件。舊的獨立測試工具不再需要，舊資料夾由使用者自行管理。
 
 ## 切換與修復
 
@@ -61,6 +67,6 @@
 
 ## 建置與驗證
 
-使用 Windows PowerShell 或 PowerShell 7 執行 `./windows/build.ps1`，輸出在 dist。以 `-QA` 建置的測試程式使用不同的目錄與主機名稱。所有下載項目和雜湊均在 [packages.json](packages.json)。模型及第三方引擎的使用依各自授權，包括 [PLaMo Community License](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/blob/main/LICENSE/en)。安裝程式不包含模型權重，不應將安裝後的資料夾放入外掛或 GitHub。
+使用 Windows PowerShell 或 PowerShell 7 執行 `./windows/build.ps1`，輸出在 dist。以 `-QA` 建置的測試程式使用不同的目錄與主機名稱。基本下載項目和雜湊在 [packages.json](packages.json)，選用元件則在 [vocal_setup.py](lite/vocal_setup.py)。模型及第三方引擎的使用依各自授權，包括 [PLaMo Community License](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/blob/main/LICENSE/en)。安裝程式不包含模型權重，不應將安裝後的資料夾放入外掛或 GitHub。
 
 內附的 demo.wav 是由 Windows Microsoft Zira 合成的英文測試句。參見 [完整測試清單](../docs/TEST_CHECKLIST.md)。

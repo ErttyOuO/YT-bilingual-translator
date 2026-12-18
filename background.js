@@ -33,8 +33,8 @@
     azureTranslatorRegion: '',
     bergamotCloudFallback: false,
     geminiApiKey: '',
-    geminiPrimaryModel: '',
-    geminiFallbackModel: '',
+    geminiPrimaryModel: 'gemini-3.5-flash-lite',
+    geminiFallbackModel: 'gemini-3.5-flash',
     geminiModelFailover: true,
     cloudV3ProxyUrl: '',
     libreTranslateUrl: 'https://libretranslate.com',
@@ -208,6 +208,10 @@
     await cacheReady;
     const stored = await storageGet(DEFAULT_SETTINGS);
     const merged = { ...DEFAULT_SETTINGS, ...stored, sourceLang: 'auto' };
+    if (!merged.geminiPrimaryModel) {
+      merged.geminiPrimaryModel=DEFAULT_SETTINGS.geminiPrimaryModel;
+      merged.geminiFallbackModel ||= DEFAULT_SETTINGS.geminiFallbackModel;
+    }
     // Removed providers fall back to the key-free mode.
     if (merged.translationProvider === 'google-html' || merged.translationProvider === 'microsoft-edge') merged.translationProvider = 'auto-free';
     if (merged.translationProvider === 'google-free') merged.translationProvider = 'google-dict';
@@ -357,6 +361,8 @@
     const release = await acquireProviderSlot(provider, priority, signal);
     const controller = new AbortController();
     let timer;
+    const cancelFetch = () => controller.abort();
+    if (provider.startsWith('gemini:') && transcriptionModels.has(provider.slice(7))) signal?.addEventListener('abort',cancelFetch,{once:true});
     const deadline = new Promise((_resolve, reject) => {
       timer = setTimeout(() => {
         controller.abort();
@@ -379,6 +385,7 @@
       throw new ProviderError(provider, error?.name === 'AbortError'
         ? `${provider} timeout` : (error?.message || String(error)), 0);
     } finally {
+      signal?.removeEventListener('abort',cancelFetch);
       clearTimeout(timer);
       release();
     }
@@ -878,7 +885,93 @@
     return response.result;
   };
 
-  const listGeminiModels = async (apiKey) => {
+  // Only non-streaming models with the verified generateContent schema.
+  const transcriptionModels = new Set(['gemini-3.5-transcribe', 'gemini-transcribe-1']);
+  function wavAudio(pcm) {
+    if (typeof pcm !== 'string' || pcm.length > 213336) throw Error('pcm');
+    const raw = atob(pcm);
+    if (!raw.length || raw.length % 2 || raw.length > 160000) throw Error('pcm');
+    const bytes = new Uint8Array(44);
+    const view = new DataView(bytes.buffer);
+    const word = (offset, value) => view.setUint16(offset, value, true);
+    const size = (offset, value) => view.setUint32(offset, value, true);
+    [...'RIFF    WAVEfmt '].forEach((ch,i) => bytes[i] = ch.charCodeAt(0));
+    size(4, raw.length + 36);
+    size(16,16); word(20,1); word(22,1); size(24,16000); size(28,32000);
+    word(32,2); word(34,16);
+    bytes.set([100,97,116,97],36);
+    size(40,raw.length);
+    return btoa(String.fromCharCode(...bytes) + raw);
+  }
+
+  const speechLocales = {zh:'zh-CN',en:'en-US',ja:'ja-JP',ko:'ko-KR',es:'es-ES',
+    fr:'fr-FR',de:'de-DE',it:'it-IT',pt:'pt-BR',vi:'vi-VN',ar:'ar-EG',
+    el:'el-GR',nl:'nl-NL',pl:'pl-PL'};
+  async function cloudSpeech({apiKey,model,source,target}, pcm, signal) {
+    const audioTranscriptionConfig = { mode:'VERBATIM' };
+    if (Object.hasOwn(speechLocales,source)) audioTranscriptionConfig.languageCodes = [speechLocales[source]];
+    const data = await callGeminiGenerateContent({apiKey,model,signal,payload:{
+      contents:[{role:'user',parts:[{inlineData:{mimeType:'audio/wav',data:wavAudio(pcm)}}]}],
+      generationConfig:{audioTranscriptionConfig}
+    }});
+    const candidate = data.candidates?.[0];
+    if (!candidate || (candidate.finishReason && candidate.finishReason !== 'STOP')) throw Error('transcription');
+    const parts = candidate.content?.parts || [];
+    const segments = parts.map(p=>p.audioTranscription).filter(Boolean);
+    const original = (segments.length ? segments : parts.filter(p=>!p.thought)).map(p=>p.text || '').join('').trim();
+    if (!original || signal.aborted) return {original:'',translation:''};
+    const languages = new Set(segments.map(s=>s.languageCode?.split('-')[0]).filter(Boolean));
+    const lang = languages.size > 1 ? 'auto' : [...languages][0] || source;
+    const single = /^zh/i.test(target) && (lang==='zh' || (lang==='auto' &&
+      /\p{Script=Han}/u.test(original) && !/[\u3040-\u30ff\uac00-\ud7af]/u.test(original)));
+    if (single || lang===target.split('-')[0]) return {original,translation:'',single:true};
+    try {
+      const translation = await translateText({text:original,sourceLang:lang,targetLang:target});
+      return {original,translation,single:false};
+    } catch { return {original,translation:'',single:false,translationFailed:true}; }
+  }
+
+  EXT.runtime.onConnect?.addListener(port => {
+    if (port.name!=='ytbbi-transcribe' || !port.sender?.tab || port.sender.frameId!==0 ||
+        !/^https:\/\/([\w-]+\.)*(youtube\.com|twitch\.tv)\//i.test(port.sender.url || '')) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    let config, busy=false;
+    const changed = (changes,area) => {
+      if (area==='local' && ['voiceEngine','transcribeKey','transcribeModel'].some(k=>changes[k] && changes[k].oldValue!==changes[k].newValue)) {
+        controller.abort();
+        port.disconnect();
+        EXT.storage.onChanged.removeListener(changed);
+      }
+    };
+    EXT.storage.onChanged.addListener(changed);
+    port.onDisconnect.addListener(()=>{
+      controller.abort();
+      EXT.storage.onChanged.removeListener(changed);
+    });
+    port.onMessage.addListener(async message=>{
+      if (signal.aborted || message.keepAlive || busy) return;
+      busy=true;
+      try {
+        if (!config) {
+          const {voiceEngine,transcribeKey,transcribeModel} = await storageGet(['voiceEngine','transcribeKey','transcribeModel']);
+          if (signal.aborted) return;
+          if (voiceEngine!=='gemini' || !transcribeKey || !transcriptionModels.has(transcribeModel) ||
+              !message.target || message.model!==transcribeModel) throw Error('settings');
+          config={apiKey:transcribeKey,model:transcribeModel,target:message.target,source:message.source};
+          port.postMessage({ready:true});
+        } else {
+          const result = await cloudSpeech(config,message.pcm,signal);
+          if (!signal.aborted) port.postMessage({seq:message.seq,...result});
+        }
+      } catch (error) {
+        if (!signal.aborted) port.postMessage({error:error.status===429?'quota':'cloud'});
+      } finally { busy=false; }
+    });
+    port.postMessage({connected:true});
+  });
+
+  const listGeminiModels = async (apiKey, speech=false) => {
     const key = String(apiKey || '').trim();
     if (!key) throw new ProviderError('gemini', 'NO_GEMINI_API_KEY', 0);
     const models = [];
@@ -904,6 +997,7 @@
         const methods = Array.isArray(model?.supportedGenerationMethods) ? model.supportedGenerationMethods : [];
         const id = normalizeGeminiModelId(model?.name);
         if (!id || !/^gemini-/i.test(id) || !methods.includes('generateContent')) continue;
+        if (speech ? !transcriptionModels.has(id) : /transcribe/i.test(id)) continue;
         models.push({
           id,
           name: model.name || `models/${id}`,
@@ -925,7 +1019,7 @@
       if (aPreview !== bPreview) return aPreview - bPreview;
       return a.displayName.localeCompare(b.displayName);
     });
-    if (!unique.length) throw new ProviderError('gemini', 'No Gemini generateContent models are available for this API key.', 404);
+    if (!speech && !unique.length) throw new ProviderError('gemini', 'No Gemini generateContent models are available for this API key.', 404);
     return unique;
   };
 
@@ -964,7 +1058,7 @@
     }
 
     if (fallback && fallback !== primary) {
-      if (!available.has(fallback)) {
+      if (!available.has(fallback) && !(fallback==='gemini-3.5-flash' && available.has('gemini-3.6-flash'))) {
         result.fallback = { ok: false, model: fallback, error: 'MODEL_NOT_AVAILABLE' };
       } else {
         try {
@@ -2297,6 +2391,10 @@ ${text}
         return { ok: true };
       }
       case 'YTBBI_TRANSLATE_BATCH': return translateBatch({ texts: message.texts, sourceLang: message.sourceLang || 'auto', targetLang: message.targetLang || DEFAULT_SETTINGS.targetLang, force: !!message.force });
+      case 'YTBBI_TRANSCRIBE_MODELS': {
+        const models = await listGeminiModels(message.apiKey,true);
+        return {ok:true,models};
+      }
       case 'YTBBI_GEMINI_LIST_MODELS': {
         const models = await listGeminiModels(message.apiKey);
         return { ok: true, models, count: models.length };

@@ -1,33 +1,15 @@
-import sys, time, wave
+import sys, struct
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from setup import CACHE, MODEL_SHA, digest
+from vocal_setup import CACHE, MODEL_SHA, digest
 
 sys.path.insert(0, str(CACHE / "dml"))
 import numpy as np
 import onnxruntime as ort
 
 
-def read(name):
-    with wave.open(str(name), "rb") as w:
-        assert (w.getnchannels(), w.getframerate(), w.getsampwidth()) == (2, 44100, 2)
-        return (
-            np.frombuffer(w.readframes(w.getnframes()), "<i2")
-            .reshape(-1, 2)
-            .T.astype("f")
-            / 32768
-        )
-
-
-def save(name, x):
-    with wave.open(str(name), "wb") as w:
-        w.setparams((2, 2, 44100, 0, "NONE", ""))
-        w.writeframes(np.clip(x.T * 32767, -32768, 32767).astype("<i2").tobytes())
-
-
-def vocals(x, model):
-    t = time.perf_counter()
+def load(model):
     if digest(model) != MODEL_SHA:
         raise RuntimeError("Model checksum mismatch")
     o = ort.SessionOptions()
@@ -42,7 +24,11 @@ def vocals(x, model):
     if "DmlExecutionProvider" not in sess.get_providers():
         raise RuntimeError("DirectML unavailable")
     inp = sess.get_inputs()[0]
-    print(inp.name, inp.shape, flush=True)
+    return sess, inp
+
+
+def vocals(x, session):
+    sess, inp = session
     n = 7680
     h = 1024
     L = h * 255
@@ -81,9 +67,33 @@ def vocals(x, model):
             total[:, k * h : k * h + n] += wav[:, k]
             norm[k * h : k * h + n] += win * win
         out[:, i : i + step] = total[:, n:L] / norm[n:L] * 1.021
-        print(i // 44100, round(time.perf_counter() - t, 2), flush=True)
     return out[:, : x.shape[1]]
 
 
+def process(pcm, session):
+    # The browser supplies 16 kHz mono. MDX expects 44.1 kHz stereo.
+    x = np.frombuffer(pcm, "<i2").astype("f") / 32768
+    n = round(len(x) * 44100 / 16000)
+    up = np.interp(np.arange(n) * 16000 / 44100, np.arange(len(x)), x).astype("f")
+    split = vocals(np.stack((up, up)), session).mean(axis=0)
+    t = np.arange(-32, 33)
+    h = np.sinc(t * 15000 / 44100) * np.hanning(65)
+    split = np.convolve(split, h / h.sum(), "same")
+    v = np.interp(np.arange(len(x)) * 44100 / 16000, np.arange(n), split)
+    return np.clip(v * 32768, -32768, 32767).astype("<i2").tobytes()
+
+
 if __name__ == "__main__":
-    save(sys.argv[2], vocals(read(sys.argv[1]), CACHE / "voc-ft.onnx"))
+    session = load(CACHE / "voc-ft.onnx")
+    if "--check" in sys.argv:
+        process(bytes(32000), session)
+    else:
+        while header := sys.stdin.buffer.read(4):
+            (size,) = struct.unpack("<I", header)
+            if not 12800 <= size <= 160000 or size % 2:
+                break
+            data = sys.stdin.buffer.read(size)
+            if len(data) != size:
+                break
+            sys.stdout.buffer.write(process(data, session))
+            sys.stdout.buffer.flush()

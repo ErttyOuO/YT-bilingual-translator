@@ -8,10 +8,9 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-CACHE = ROOT / "runtime"
+CACHE = ROOT / "vocals"
 MODEL_SHA = "534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111"
 DML = "https://files.pythonhosted.org/packages/88/ea/33814eb0ec96775eda4c1d30b0d86e91d7d2cd0d84c66d3915aef0e06fa3/onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl"
-PINYIN = "https://files.pythonhosted.org/packages/b9/7b/4cabc76fcc21c3c7d5c671d8783984d30ac9d3bb387c4ba784fca3cdfa3a/pypinyin-0.55.0-py2.py3-none-any.whl"
 MODELS = [
     "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Voc_FT.onnx",
     "https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/UVR-MDX-NET-Voc_FT.onnx",
@@ -51,7 +50,7 @@ def download(urls, path, size, sha):
                         if not data or len(data) > size - start:
                             raise ValueError("size mismatch")
                         out.write(data)
-                        print(f"{out.tell() * 100 // size}%", end="\r", flush=True)
+                        print(f"{out.tell() * 100 // size}%", end="\n", flush=True)
             if digest(tmp) != sha:
                 raise ValueError("checksum mismatch")
             os.replace(tmp, path)
@@ -67,12 +66,6 @@ def setup():
     CACHE.mkdir(exist_ok=True)
     for url, name, size, sha in [
         (
-            PINYIN,
-            "pinyin",
-            840203,
-            "d53b1e8ad2cdb815fb2cb604ed3123372f5a28c6f447571244aca36fc62a286f",
-        ),
-        (
             DML,
             "dml",
             25111930,
@@ -85,7 +78,7 @@ def setup():
             z.extractall(CACHE / name)
         wheel.unlink()  # only the verified transient package in our cache
     download(MODELS, CACHE / "voc-ft.onnx", 66762490, MODEL_SHA)
-    print("GameLab ready.")
+    print("Vocal processing ready.")
 
 
 if __name__ == "__main__":

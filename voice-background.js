@@ -35,12 +35,14 @@ browser.runtime.onConnect.addListener(port => {
     if (!voiceClients.size) {
       voiceHost = null;
       host.disconnect();
+    } else if(settings?.mode && settings.mode!=='normal') {
+      host.postMessage({id,message:{action:'release'}});
     }
   });
   let settings;
   port.onMessage.addListener(message => {
     if (message.keepAlive || !voiceClients.has(id)) return;
-    if (message.target) settings = { source: message.source, target: message.target };
+    if (message.target) settings = { source: message.source, target: message.target, mode: message.mode || "normal" };
     host.postMessage({ id, message: { ...message, ...settings } });
   });
   port.postMessage({ connected: true });

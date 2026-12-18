@@ -41,3 +41,4 @@ profiles/
 *.ggml
 params_shard_*.bin
 pytorch_model*.bin
+/GameLab/

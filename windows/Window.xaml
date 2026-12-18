@@ -56,6 +56,7 @@
      </Border>
     </UniformGrid>
     <TextBlock Style="{StaticResource sub}">Cohere Nano 辨識 + PLaMo 0.8B 翻譯。音訊只在本機處理。</TextBlock>
+    <CheckBox Name="Vocals" IsEnabled="False" Margin="0,6,0,2" Cursor="Hand">人聲分離 · 遊戲實況與歌曲共用（選用，約 137 MB）</CheckBox>
     <TextBlock Name="Location" Style="{StaticResource sub}" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
    </StackPanel>
   </Border>

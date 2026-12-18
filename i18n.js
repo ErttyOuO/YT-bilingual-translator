@@ -693,9 +693,9 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
     es:'Desactiva los subtítulos de YouTube y vuelve a intentarlo.'
   })) MESSAGES[lang].voiceCC=message;
   const voiceLabels = {
-    'zh-TW': ['使用 AI 語音字幕', '沒有 CC，點選啟用本機 AI 字幕', '停止 AI 辨識並回到原字幕模式', '正在載入模型，可再按一次停止。', 'AI 字幕已開啟，請播放影片', '無法連接本機 AI。請執行安裝程式安裝或修復。', '無法擷取影片音訊，請播放後重試', '未偵測到聲音，請確認影片有聲音且允許擷取', 'AI 辨識失敗，請檢查模型與 GPU 可用記憶體', '此翻譯語言尚未支援，請切換目標語言'],
+    'zh-TW': ['使用 AI 語音字幕', '沒有 CC，點選啟用 AI 字幕', '停止 AI 辨識並回到原字幕模式', '正在載入模型，可再按一次停止。', 'AI 字幕已開啟，請播放影片', '無法連接本機 AI。請執行安裝程式安裝或修復。', '無法擷取影片音訊，請播放後重試', '未偵測到聲音，請確認影片有聲音且允許擷取', 'AI 辨識失敗，請檢查模型與 GPU 可用記憶體', '此翻譯語言尚未支援，請切換目標語言'],
     'zh-CN': ['改用本地 AI 识别视频声音', '没有 CC，点击启用本地 AI 字幕', '关闭 AI 并返回原字幕模式', '正在加载模型，再点一次可停止。', 'AI 字幕已开启，请播放视频', '本地 AI 未连接，请运行安装程序安装或修复。', '无法获取音频，请播放后重试', '未检测到声音，请确认视频允许获取音频', 'AI 识别失败，请检查模型和显存', '请切换到支持的目标语言'],
-    en: ['Switch to local AI speech recognition', 'No CC available. Start local AI captions', 'Stop AI and return to previous captions', 'Loading models. Click again to stop.', 'AI captions ready. Play the video', 'Local AI is unavailable. Run the installer to install or repair it.', 'Cannot capture audio. Play the video and retry', 'No audio detected. Check playback and capture permissions', 'AI failed. Check models and GPU memory', 'Choose a supported target language'],
+    en: ['Switch to AI speech recognition', 'No CC available. Start AI captions', 'Stop AI and return to previous captions', 'Loading models. Click again to stop.', 'AI captions ready. Play the video', 'Local AI is unavailable. Run the installer to install or repair it.', 'Cannot capture audio. Play the video and retry', 'No audio detected. Check playback and capture permissions', 'AI failed. Check models and GPU memory', 'Choose a supported target language'],
     ja: ['ローカル AI 音声認識に切り替える', 'CC なし。ローカル AI 字幕を開始', 'AI を停止して元の字幕に戻す', '読み込み中。再クリックで停止します。', 'AI 字幕の準備完了。再生してください', '接続できません。インストーラーでインストールまたは修復してください。', '音声を取得できません。再生後に再試行してください', '音声が検出されません', 'モデルと GPU メモリを確認してください', '対応する翻訳先を選んでください'],
     ko: ['로컬 AI 음성 인식 사용', 'CC 없음. 로컬 AI 자막 시작', 'AI 중지 및 기존 자막 복원', '로드 중입니다. 다시 누르면 중지됩니다.', 'AI 자막 준비 완료. 재생하세요', '설치 프로그램에서 설치 또는 복구하세요.', '오디오를 캡처할 수 없습니다', '소리가 감지되지 않습니다', '모델과 GPU 메모리를 확인하세요', '지원되는 대상 언어를 선택하세요'],
     es: ['Usar reconocimiento de voz local', 'Sin CC. Activar subtítulos locales con IA', 'Detener IA y restaurar subtítulos', 'Cargando modelos. Pulsa de nuevo para detener.', 'IA lista. Reproduce el vídeo', 'IA local no disponible. Ejecuta el instalador para instalar o reparar.', 'No se puede capturar el audio', 'No se detecta sonido', 'Comprueba los modelos y la memoria de la GPU', 'Elige un idioma de destino compatible']
@@ -728,12 +728,12 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
 
   const FALLBACK = 'zh-TW';
   for (const [lang, [voiceTab, voiceHeading, voicePrivacy]] of Object.entries({
-    'zh-TW':['AI 字幕','在播放器顯示 AI 辨識按鈕','點擊 AI 才開始本機辨識。關閉開關會停止該平台的辨識。Twitch 支援直播頻道。'],
-    'zh-CN':['AI 字幕','在播放器显示 AI 识别按钮','点击 AI 才开始本地识别。关闭开关会停止该平台的识别。Twitch 支持直播频道。'],
-    en:['AI captions','Show the AI button in the player','Click AI to start local captions. Switching off stops recognition on that site. Twitch live channels only.'],
-    es:['IA','Mostrar IA en el reproductor','Pulsa IA para iniciar. Desactivar detiene el reconocimiento local. Solo directos en Twitch.'],
-    ja:['AI 字幕','プレーヤーに AI ボタンを表示','AI を押すと端末で認識開始。オフで停止します。Twitch はライブ配信のみ。'],
-    ko:['AI 자막','플레이어에 AI 버튼 표시','AI를 누르면 로컬 인식이 시작됩니다. 끄면 중지됩니다. Twitch 라이브만 지원합니다.']
+    'zh-TW':['AI 字幕','在播放器顯示 AI 辨識按鈕','點擊 AI 才開始辨識。關閉開關會停止該平台的辨識。Twitch 支援直播頻道。'],
+    'zh-CN':['AI 字幕','在播放器显示 AI 识别按钮','点击 AI 才开始识别。关闭开关会停止该平台的识别。Twitch 支持直播频道。'],
+    en:['AI captions','Show the AI button in the player','Click AI to start captions. Switching off stops recognition on that site. Twitch live channels only.'],
+    es:['IA','Mostrar IA en el reproductor','Pulsa IA para iniciar. Desactivar detiene el reconocimiento. Solo directos en Twitch.'],
+    ja:['AI 字幕','プレーヤーに AI ボタンを表示','AI を押すと認識開始。オフで停止します。Twitch はライブ配信のみ。'],
+    ko:['AI 자막','플레이어에 AI 버튼 표시','AI를 누르면 인식이 시작됩니다. 끄면 중지됩니다. Twitch 라이브만 지원합니다.']
   })) Object.assign(MESSAGES[lang],{voiceTab,voiceHeading,voicePrivacy});
   for (const [lang, [captionStyle, captionBox, captionOutline]] of Object.entries({
     'zh-TW': ['字幕樣式', '黑底白字', '白字細框＋陰影'],
@@ -755,6 +755,45 @@ autoFailover: 'Automatically switch fallback providers when free sources fail',
     "ko": "음성 인식과 문장 구분은 테스트 중입니다. 단어가 누락되거나 잘못 인식되고 문장이 잘릴 수 있습니다. 가능하면 기본 CC를 사용하세요.",
     "es": "El reconocimiento de voz y la segmentación están en pruebas. Pueden faltar palabras o aparecer errores y frases incompletas. Usa los CC originales cuando estén disponibles."
   })) MESSAGES[lang].voiceBetaNote = note;
+  const speechLabels = {
+    modeLabel:['辨識模式','Recognition mode'],
+    modeNormal:['一般對話','Conversation'],
+    modeGame:['遊戲實況','Gameplay'],
+    modeSong:['歌曲','Music'],
+    modeAdaptive:['自動判斷','Adaptive'],
+    modeNormalHint:['直接辨識原音，適合教學、訪談及一般直播。','Use original audio for interviews, tutorials and live speech.'],
+    modeGameHint:['比對原音與人聲，過濾異常重複。仍可能辨識遊戲角色台詞。','Compare original and isolated speech and filter loops. NPC voices can remain.'],
+    modeSongHint:['降低伴奏干擾，略過低人聲片段。輕聲演唱可能漏字。','Reduce accompaniment and skip low-vocal segments. Quiet lyrics may be missed.'],
+    modeAdaptiveHint:['根據人聲與原音的音量比例，逐段選擇處理方式。','Choose processing per segment using the vocal-to-mix level ratio.'],
+    modeReady:['人聲分離已安裝 · 遊戲與歌曲共用','Vocal separation installed · gameplay and music'],
+    modeMissing:['需要人聲分離（約 137 MB）。執行下方安裝程式，勾選「人聲分離」並套用，再按重新檢查。','Vocal separation required (~137 MB). Run setup, select vocal separation, apply and check again.'],
+    modeRefresh:['重新檢查','Check again'],
+    modeNext:['已儲存，下次開啟 AI 時生效。','Saved for the next AI session.'],
+    voiceVocals:['請更新 Windows AI，勾選「人聲分離」並套用變更。','Update Windows AI and enable vocal separation.'],
+    speechAlias:['Google 已停用 3.5 Flash，請求會自動轉至 3.6 Flash。','Google deprecated 3.5 Flash and routes its requests to 3.6 Flash.'],
+    speechUsage:['本次送出音訊 · 付費估算','Session audio · paid estimate'],
+    speechEngine:['語音辨識引擎','Speech recognition'],
+    speechLocal:['本機 · Windows AI（預設）','Local · Windows AI (default)'],
+    speechNotice:['雲端僅支援一般分段辨識。無 CC 或想重新辨識時，按播放器 AI 確認後才送音訊至 Google。免裝 Windows AI。文字沿用「翻譯」服務及備援，金鑰分開儲存於本機。','Cloud uses standard segments only. For missing or poor CC, confirm in the AI player menu to send audio to Google. No Windows AI needed. Text uses your translation service and fallbacks. Keys are stored separately on this device.'],
+    speechGet:['取得金鑰','Get key'],
+    speechDetect:['偵測可用模型','List models'],
+    speechModel:['轉錄模型 · 分段辨識','Transcription · segments'],
+    speechPrice:['免費層有配額限制，內容可能用於改善產品。付費估算依送出音訊及輸出量而變，含預讀、重播，不含翻譯。直播也用分段模式。','Free tier has quotas and content may improve products. Paid estimates vary by audio sent and output, including buffering and repeats. Translation extra. Live channels also use segments.'],
+    speechRates:['官方費率與資料使用','Pricing and data use'],
+    speechSave:['儲存並選用雲端辨識','Save and select cloud'],
+    speechClear:['清除轉錄金鑰並改回本機','Clear speech key and switch to local'],
+    speechPending:['儲存後下次啟用 AI 時生效。','Save to use next time you start AI.'],
+    speechEmpty:['找不到相容的分段轉錄模型。','No compatible segment models found.'],
+    speechError:['無法列出模型，請檢查金鑰、權限與網路。','Check your key, permissions and connection.'],
+    voiceCloudConfirm:['音訊將送至 Google，可能計費。文字會交給所選翻譯服務。','Audio goes to Google and may incur charges. Text goes to your translation service.'],
+    voiceCloudError:['雲端轉錄停止，請檢查金鑰、模型或網路。','Cloud transcription stopped. Check key, model or network.'],
+    voiceCloudQuota:['Google 轉錄已達頻率或額度限制，請稍後重試。','Google transcription quota or rate limit reached. Retry later.'],
+    voiceCloudTranslation:['翻譯失敗，暫時顯示辨識原文。','Translation failed. Showing transcript.']
+  };
+  for (const [lang,dict] of Object.entries(MESSAGES)) {
+    for (const [key,values] of Object.entries(speechLabels)) dict[key]=values[lang.startsWith('zh')?0:1];
+  }
+
   const getDict = (lang) => MESSAGES[lang] || MESSAGES[FALLBACK];
   const format = (template, vars) => String(template || '').replace(/\{(\w+)\}/g, (_, key) => vars && vars[key] != null ? String(vars[key]) : '');
 

@@ -56,18 +56,21 @@ partial class Setup {
         if(!loaded || busy)return;
         selection=Get<RadioButton>("Boost").IsChecked==true?"Boost":"Lite";
         bool boost=selection=="Boost",same=selection==current;
-        double need=boost?4.0:2.0;
+        vocals=Get<CheckBox>("Vocals").IsChecked==true;
+        updateOnly=same && ready && (vocals!=HasVocals() || !File.Exists(At(@"engine\enhance.py")));
+        double need=(boost?4.0:2.0)+(vocals ? 0.2 : 0);
         bool enough=free/GiB>=need;
         valid=enough && (!boost || compatible) && Environment.Is64BitOperatingSystem;
         start.IsEnabled=valid;
-        start.Content=current==""?"開始安裝":same?"檢查與修復":"切換版本";
-        Text("Disk",String.Format("可用 {0:F1} GiB  ·  另需 {1:F0} GiB{2}",free/GiB,need,current==""?"":"  ·  已用 "+(used/GiB).ToString("F2")+" GiB"));
+        start.Content=updateOnly?"套用元件變更":current==""?"開始安裝":same?"檢查與修復":"切換版本";
+        Text("Disk",String.Format("可用 {0:F1} GiB  ·  另需 {1:F1} GiB{2}",free/GiB,need,current==""?"":"  ·  已用 "+(used/GiB).ToString("F2")+" GiB"));
         string download=boost?"1.89":"1.12";
         if(!enough)View("空間不足","請先釋放磁碟空間","切換時會先保留目前的版本，驗證成功後才替換。");
         else if(boost&&!compatible)View("不相容","請選 Lite 或更新 NVIDIA 驅動","Boost 建議第一張 NVIDIA 顯示卡運算能力 8.0 以上、顯存 2 GiB 以上及 570 系列以上驅動。");
+        else if(updateOnly)View("更新元件",vocals?"加入遊戲與歌曲人聲分離":"更新本機引擎，不保留人聲分離",vocals?"沿用本機模型，額外下載約 92 MB。需支援 DirectML 的 GPU。":"保留語音及翻譯模型。取消勾選會移除已安裝的人聲分離元件。");
         else if(same&&ready)View("已安裝",Label(current)+" 已連接 Firefox","在外掛「AI 字幕」開啟 YouTube 或 Twitch，再按播放器 AI。可關閉此視窗。");
         else View(current==""?"尚未安裝":"現有 "+Label(current),current==""?"準備安裝 "+Label(selection):same?"重新驗證 "+Label(current):"從 "+Label(current)+" 切換至 "+Label(selection),
-            "首次下載約 "+download+" GB。相同模型會驗證後沿用，完成後僅保留所選版本。");
+            "首次下載約 "+download+(vocals?" GB，另下載約 92 MB":" GB")+"。相同模型會驗證後沿用，完成後僅保留所選版本。");
     }
     async Task Refresh(string message=null) {
         valid=loaded=false;
@@ -86,6 +89,8 @@ partial class Setup {
             Text("Recommendation",compatible?"推薦 Lite Boost":"推薦 Lite");
             folder.Visibility=delete.Visibility=Visible(current!="");
             Get<RadioButton>(current=="Boost" || current=="Lite" ? current : compatible?"Boost":"Lite").IsChecked=true;
+            Get<CheckBox>("Vocals").IsChecked=HasVocals();
+            Get<CheckBox>("Vocals").IsEnabled=true;
             loaded=Get<UniformGrid>("Choices").IsEnabled=true;
             Choice();
             if(message!=null)View("已停止","操作未完成",message);
@@ -121,6 +126,7 @@ partial class Setup {
         if(!remove && current!="" && current!=selection &&
            MessageBox.Show(window,"將以 "+Label(selection)+" 替換 "+Label(current)+"。驗證成功後會移除舊環境與不再需要的模型。是否繼續？",
            "切換 Windows AI 版本",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        Get<CheckBox>("Vocals").IsEnabled=false;
         Get<UniformGrid>("Choices").IsEnabled=false;
         busy=true;removing=remove;cancelled=closing=false;
         start.Visibility=folder.Visibility=delete.Visibility=Visibility.Collapsed;
@@ -187,6 +193,8 @@ partial class Setup {
         bar=Get<ProgressBar>("Bar");
         Get<RadioButton>("Lite").Checked+=(o,e)=>Choice();
         Get<RadioButton>("Boost").Checked+=(o,e)=>Choice();
+        Get<CheckBox>("Vocals").Checked+=(o,e)=>Choice();
+        Get<CheckBox>("Vocals").Unchecked+=(o,e)=>Choice();
         start.Click+=async (o,e)=>await Work(false);
         exit.Click+=(o,e)=>{if(busy) Cancel(false);else window.Close();};
         folder.Click+=(o,e)=>{if(Directory.Exists(Root))Process.Start("explorer.exe","\""+Root+"\"");};

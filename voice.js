@@ -86,6 +86,9 @@ globalThis.createYtbbiVoice = api => {
     const dialog=document.createElement('dialog');
     picker={id,dialog};
     const previous=await savedSource();
+    const speech=await storage?.get(['voiceEngine','transcribeModel','voiceMode']).catch(()=>({}));
+    const model=speech?.voiceEngine==='gemini' ? speech.transcribeModel : '';
+    const mode=!model && ['adaptive','game','song'].includes(speech?.voiceMode) ? speech.voiceMode:'normal';
     if (picker?.dialog!==dialog) return;
     if (!api.available() || id!==api.id() || session) return closePicker();
     dialog.className='ytbbi-language-dialog';
@@ -103,7 +106,18 @@ globalThis.createYtbbiVoice = api => {
     confirm.textContent=label('Confirm');
     confirm.className='ytbbi-confirm';
     actions.append(cancel,confirm);
-    dialog.append(field,actions);
+    dialog.append(field);
+    if (model) {
+      const note=document.createElement('small');
+      note.textContent=model+' · '+label('CloudConfirm');
+      dialog.append(note);
+    }
+    if (!model && mode!=='normal') {
+      const note=document.createElement('small');
+      note.textContent=api.t('mode'+mode[0].toUpperCase()+mode.slice(1));
+      dialog.append(note);
+    }
+    dialog.append(actions);
     for(const type of ['click','keydown','keyup','pointerdown']) dialog.addEventListener(type,e=>e.stopPropagation());
     dialog.oncancel=cancel.onclick=closePicker;
     confirm.onclick=e=>{
@@ -113,7 +127,7 @@ globalThis.createYtbbiVoice = api => {
       if (!Object.hasOwn(sources,code) || session || !api.available() || api.id()!==id) return;
       lastSource=code;
       storage?.set({voiceInputLanguage:code})?.catch(()=>{});
-      start(code);
+      start(code,model,mode);
     };
     (document.fullscreenElement || document.body).append(dialog);
     dialog.showModal();
@@ -132,7 +146,7 @@ globalThis.createYtbbiVoice = api => {
     notice.setAttribute('role', 'status');
     notice.textContent = label(key);
     api.player().append(notice);
-    if (key === 'Offline') {
+    if (key === 'Offline' || key==='Vocals') {
       const panel = notice;
       panel.classList.add('ytbbi-voice-setup');
       const download = document.createElement('a');
@@ -243,7 +257,10 @@ globalThis.createYtbbiVoice = api => {
       s.panel.remove();
       s.panel=null;
     }
-    if (s.video!==video || s.stream && !s.stream.getAudioTracks().some(t=>t.readyState==='live')) {
+    // Firefox may keep a live MediaStreamTrack around after a Twitch ad,
+    // while all its samples remain exactly zero. Retry once per outage.
+    if (s.retrySilent || s.video!==video || s.stream && !s.stream.getAudioTracks().some(t=>t.readyState==='live')) {
+      s.retrySilent=false;
       release(s);
       api.clear();
       s.video=video;
@@ -300,7 +317,7 @@ globalThis.createYtbbiVoice = api => {
     return session === s && s.id === api.id() && s.video === api.video() && api.available();
   }
 
-  async function start(source) {
+  async function start(source,model='',mode='normal') {
     const video = api.video();
     if (!video || !api.id()) return announce('Audio');
     const s = session = { video, inputLanguage:source, id: api.id(), events: new AbortController(), seq: 0 };
@@ -316,20 +333,26 @@ globalThis.createYtbbiVoice = api => {
         if (!valid(s)) return stop();
         if (!off) return stop('CC');
       }
-      s.port = browser.runtime.connect({ name: 'ytbbi-voice' });
+      s.cloud=!!model;
+      s.mode=mode;
+      if (model) s.usage={model,seconds:0};
+      s.port = browser.runtime.connect({ name: model ? 'ytbbi-transcribe' : 'ytbbi-voice' });
       // A cold start or a long pause can exceed the event page idle timeout.
       s.keepAlive = setInterval(() => {
         try { s.port.postMessage({ keepAlive: true }); }
-        catch { if (session === s) stop('Offline'); }
+        catch { if (session === s) stop(s.cloud?'CloudError':'Offline'); }
       }, 10000);
-      s.port.onDisconnect.addListener(() => { if (session === s) stop('Offline'); });
-      s.timer = setTimeout(() => { if (session === s) stop('Offline'); }, 90000);
+      s.port.onDisconnect.addListener(() => { if (session === s) stop(s.cloud?'CloudError':'Offline'); });
+      s.timer = setTimeout(() => { if (session === s) stop(s.cloud?'CloudError':'Offline'); }, 90000);
       s.port.onMessage.addListener(msg => {
         if (session!==s || s.id!==api.id()) return;
         if (msg.seq!=null && msg.seq!==s.seq) return;
+        if (!s.cloud && (msg.error==='vocals' || (msg.ready && mode!=='normal' && msg.mode!==mode))) return stop('Vocals');
+        if (msg.error && s.cloud) return stop(msg.error==='quota'?'CloudQuota':'CloudError');
+        if (msg.translationFailed && !s.warned) { s.warned=true; announce('CloudTranslation'); }
         if (msg.error) return stop(msg.error === 'language' ? 'Language' : 'Failed');
         if (msg.connected) {
-          s.port.postMessage({ target: api.target(), source });
+          s.port.postMessage({ target: api.target(), source, ...(model ? {model} : {mode}) });
         } else if (msg.ready) {
           clearTimeout(s.timer);
           s.phrasePairs=msg.phrasePairs===true;
@@ -502,6 +525,7 @@ globalThis.createYtbbiVoice = api => {
         request.nextPcm=encodeAudio(active.next);
       }
       s.port.postMessage(request);
+      if (s.cloud) s.usage.seconds+=active.pcm.length/16000;
       s.timer=setTimeout(()=>{if(valid(s))stop('Failed');},30000);
     }
     s.reply=msg=>{
@@ -639,7 +663,7 @@ globalThis.createYtbbiVoice = api => {
         flush();
       } else if (count>=limit) {
         flush(cut || count);
-      } else if (voiced && !active && !pending.length && !ready.length &&
+      } else if (!s.cloud && (!s.mode || s.mode==='normal') && voiced && !active && !pending.length && !ready.length &&
                  (live ? !previewed && count>=19200 && count<=22400 &&
                     turnaround<(limit-count)/16-200 && power>peakPower*.02
                    : count===25600 || count===51200)) {
@@ -653,6 +677,7 @@ globalThis.createYtbbiVoice = api => {
         bestPower=valley;
       }
     }
+    let zeroSamples=0;
     node.onaudioprocess = event => {
       if (!valid(s)) return;
       if (video.paused || video.seeking || ad() || shown) {
@@ -661,6 +686,13 @@ globalThis.createYtbbiVoice = api => {
       }
 
       const data = event.inputBuffer.getChannelData(0);
+      if (api.live() && !video.muted && video.volume!==0) {
+        if (data.some(x=>x!==0)) {zeroSamples=0;s.silenceRetried=false;}
+        else if ((zeroSamples+=data.length)>context.sampleRate*8 && !s.silenceRetried) {
+          s.silenceRetried=s.retrySilent=true;
+          return;
+        }
+      }
       const step = context.sampleRate / 16000;
       const live=api.live();
       let i = offset;
@@ -690,13 +722,18 @@ globalThis.createYtbbiVoice = api => {
         if (!api.available() || !anchor?.isConnected || !v || v.readyState<1 ||
             api.player()?.classList.contains('ad-showing')) return;
         clearInterval(timer);
-        savedSource().then(source=>{
+        savedSource().then(async source=>{
+          const speech=await storage?.get(['voiceEngine','voiceMode']).catch(()=>({}));
+          if (speech?.voiceEngine==='gemini' || (speech?.voiceMode && speech.voiceMode!=='normal')) {
+            if (!cancelled && !session && !picker && api.id()===initialId && api.available()) chooseSource();
+            return;
+          }
           if (!cancelled && !session && !picker && api.id()===initialId && api.available()) start(source);
         });
       },350);
     }).catch(()=>{});
   }
   window.addEventListener('pagehide', () => stop());
-  return { refresh, stop, toggle, noteCaption, available: api.available, get active() { return !!session; }, get loading() { return !!session && !session.node; },
+  return { refresh, stop, toggle, noteCaption, available: api.available, get speechUsage() { return session?.usage; }, get active() { return !!session; }, get loading() { return !!session && !session.node; },
     check };
 };

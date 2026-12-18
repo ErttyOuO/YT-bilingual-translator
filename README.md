@@ -9,12 +9,12 @@
 **原文和譯文上下對照，點一下字幕就能查單字、聽發音、收藏例句。**
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-安裝擴充功能-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
-[![原始碼版本](https://img.shields.io/badge/原始碼-v0.68.18-127B65)](docs/releases/v0.68.18.md)
+[![原始碼版本](https://img.shields.io/badge/原始碼-v0.69.0-127B65)](docs/releases/v0.69.0.md)
 [![License](https://img.shields.io/badge/License-MIT-38536B)](LICENSE)
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
 
-[快速安裝](#安裝) · [雙語字幕](#雙語字幕怎麼看) · [特殊字幕](#特殊字幕實例) · [單字學習](#從字幕學單字) · [翻譯服務](#選擇翻譯服務) · [支援平台](#字幕來源) · [選用 AI 字幕](#windows-ai-安裝) · [遊戲實況測試版](#gamelab-遊戲實況測試版) · [致謝](#參考專案與致謝)
+[快速安裝](#安裝) · [雙語字幕](#雙語字幕怎麼看) · [特殊字幕](#特殊字幕實例) · [單字學習](#從字幕學單字) · [翻譯服務](#選擇翻譯服務) · [支援平台](#字幕來源) · [雲端轉錄](#gemini-雲端轉錄) · [Windows AI](#windows-ai-安裝) · [遊戲與歌曲](#ai-字幕-beta) · [致謝](#參考專案與致謝)
 
 </div>
 
@@ -109,7 +109,7 @@
 **平常看有字幕的影片**　使用 Firefox 140 以上的桌面版，從 [Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)。安裝後請依圖解指南開啟 CC 並確認雙語按鈕為綠色。
 
 <details>
-<summary>在 Firefox 暫時載入 v0.68.18 原始碼測試版</summary>
+<summary>在 Firefox 暫時載入 v0.69.0 原始碼測試版</summary>
 
 商店簽署版可能與這份原始碼不同。請下載並解壓縮整個專案。
 
@@ -117,7 +117,7 @@
 2. 選擇「載入暫時的附加元件」，點選專案根目錄的 [manifest.json](manifest.json)。
 3. 重新整理影片分頁。暫時安裝會在 Firefox 重啟後移除，測試時建議使用獨立設定檔。
 
-[v0.68.18 版本說明](docs/releases/v0.68.18.md) · [AI 字幕測試紀錄](docs/VOICE_TEST_0.68.md)
+[v0.69.0 版本說明](docs/releases/v0.69.0.md) · [AI 字幕測試紀錄](docs/VOICE_TEST_0.68.md)
 
 </details>
 
@@ -144,13 +144,44 @@
 
 ---
 
-## GameLab 遊戲實況測試版
+使用 Gemini 翻譯時，預設主要模型為 [3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)，備援 ID 為 [3.5 Flash](https://aistudio.google.com/docs/models/gemini-3.5-flash)。Google 已將後者轉送至 3.6 Flash。已有的模型選擇會保留，預設翻譯服務仍免金鑰。
 
-**想替遊戲精華製作繁中字幕？** GameLab 會比較原音與分離人聲，檢查異常重複字，並可用遊戲詞庫校正「獵首」等同音詞。適用於 Windows 上的本機短片，沿用 Lite Boost。Firefox 播放器維持原有功能。
+## Gemini 雲端轉錄
 
-[下載 GameLab 0.1.0 ZIP](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/GameLab/GameLab-0.1.0.zip) · [安裝、詞庫與實測結果](GameLab/README.md)
+影片沒有 CC、只有音樂標記或原字幕聽錯時，可以手動重新辨識。**本機 Windows AI 仍是預設**。雲端模式免安裝 Windows 元件。
 
-解壓後先執行 **Setup.cmd**，再將影片拖到 **Start.cmd**。額外元件約 141 MB。POE2 範例的 36 個畫面短語中，原版命中 16 個，GameLab 未開詞庫命中 20 個，開啟詞庫後命中 26 個。雙路辨識耗時較長，仍可能漏掉短喊或保留遊戲台詞。
+1. 在 **AI 字幕** 開啟 YouTube 或 Twitch 按鈕，將語音辨識引擎改成 **Google · Gemini Transcribe**。
+2. 貼上 [Google AI Studio 金鑰](https://aistudio.google.com/apikey)，點 **偵測可用模型**，或直接選模型並按 **儲存並選用雲端辨識**。清單只列出相容的分段轉錄模型，無法保證剩餘額度或專案權限。
+3. 回到播放器按 **AI**，確認語言與上傳提示。Google 只負責轉錄，文字交給「翻譯」頁指定的服務及備援。若要用 Gemini 翻譯，請另行設定翻譯金鑰。再按 AI 停止。
+4. 辨識期間可在 AI 字幕頁查看這次送出的音訊分鐘及估算。切回本機會保留金鑰，也可以選擇清除。
+
+| 分段轉錄 | 每分鐘約 | 10 分鐘約 | 1 小時約 |
+|---|---:|---:|---:|
+| [Gemini 3.5 Transcribe](https://aistudio.google.com/docs/models/gemini-3.5-transcribe#pricing) | US$0.005 | US$0.05 | US$0.30 |
+| [Gemini Transcribe 1](https://aistudio.google.com/docs/models/gemini-transcribe-1#pricing) | US$0.0032 | US$0.032 | US$0.19 |
+
+免費層有配額限制，內容可能用於改善產品。付費按實際輸入及輸出 token 計算，預讀、跳轉與重播可能增加送出量。以上不含翻譯，並非帳單。直播也採分段請求，未使用 Live API。
+
+## AI 字幕 Beta
+
+**聽不清實況主，或想看歌曲的原文與翻譯？** 在外掛的 **AI 字幕 → 語音辨識引擎 → 本機 Windows AI** 選擇辨識模式。YouTube 和 Twitch 共用這項設定。已有清楚的 CC 時，直接使用雙語翻譯即可。
+
+| 辨識模式 | 適合內容 | 處理方式 |
+| --- | --- | --- |
+| 一般對話（預設） | 訪談、教學 | 直接聽原音，無須人聲分離 |
+| 遊戲實況 | 實況、遊戲精華 | 交叉辨識原音和分離人聲，參考近期主要語言，過濾異常重複，不用自訂詞庫 |
+| 歌曲 | MV、演唱會 | 降低伴奏干擾，略過人聲過弱的片段 |
+| 自動判斷 | 混合內容 | 依每段的人聲與原音音量比例選擇處理方式 |
+
+<p align="center"><img src="docs/assets/voice-modes.png" width="362" alt="Firefox 語音辨識引擎下方的遊戲實況模式、人聲分離狀態與安裝連結"></p>
+
+**第一次使用進階模式**
+
+1. 點辨識引擎下方的 [Windows AI 安裝程式](windows/README.md)，執行後選 Lite 或 Lite Boost。已安裝者維持原版本即可。
+2. 勾選 **人聲分離**，開始安裝或按 **套用元件變更**。三種進階模式共用一份，額外下載約 92 MB、安裝後約 137 MB，需支援 DirectML 的 GPU。
+3. 回到面板按 **重新檢查**，確認已安裝並開啟對應平台的 AI 按鈕。回到影片按 **AI** 開始。變更模式後，停止再開啟即可套用。
+
+遊戲角色的聲音也可能被保留，輕聲歌詞可能被略過。進階模式按段更新，通常比一般對話慢。Gemini 雲端轉錄不使用本機人聲分離。[實測與限制](docs/releases/v0.69.0.md)
 
 ## Windows AI 安裝
 
@@ -252,6 +283,8 @@
 
 感謝以下作者分享設計與實作。外掛「進階」頁也提供主要參考連結。
 
+人聲分離使用 [UVR-MDX-NET Voc FT](https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models) 與 [ONNX Runtime DirectML](https://github.com/microsoft/onnxruntime)。由安裝程式按需下載並核對 SHA-256，模型權重未隨外掛或安裝程式散布。
+
 ### 功能設計參考
 
 **本機語音字幕**的設計參考 [ek0519 的 Transcribe 2.0](https://github.com/ek0519/Transcribe-2.0)。我們沿用語音辨識接續翻譯的流程與模型選擇，在 Firefox 擷取影片音訊，透過 Windows 本機服務執行推論。這部分由本專案自行實作。
@@ -282,11 +315,11 @@
 
 ## 隱私與權限
 
-選用線上翻譯、字典或圖片查詢時，文字可能傳至對應服務。AI 語音模式只將音訊送至這台電腦的本機服務，不使用麥克風，也不保存錄音或逐字稿。詳見[隱私政策](PRIVACY.md)和[權限清單](manifest.json)。
+選用線上翻譯、字典或圖片查詢時，文字可能傳至對應服務。本機 AI 僅在電腦上處理聲音。選用 Gemini 雲端轉錄並確認後，播放器音訊會送至 Google。兩者都不使用麥克風。詳見[隱私政策](PRIVACY.md)和[權限清單](manifest.json)。
 
 ## 開發與測試
 
-[本版測試紀錄](docs/releases/v0.68.18.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
+[本版測試紀錄](docs/releases/v0.69.0.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
 
 ```bash
 node tests/translation-regression.cjs

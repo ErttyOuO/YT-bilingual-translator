@@ -127,20 +127,60 @@
         <label class="voice-row">Twitch<input type="checkbox" id="twitchVoice" /></label>
         <small data-i18n="voicePrivacy">點擊 AI 才開始辨識。關閉開關會停止該平台的辨識。</small>
       </section>
-      <section class="section card compact-actions">
-        <h2 data-i18n="voiceOptional">Windows AI</h2>
-        <div id="voiceQuick" hidden>
-          <button type="button" class="wide" id="voiceToggle" data-i18n="voiceStart">使用 AI 語音字幕</button>
-
-        </div>
+      <section class="section card">
+        <label><span data-i18n="speechEngine"></span>
+          <select id="voiceEngine">
+            <option value="local" data-i18n="speechLocal"></option>
+            <option value="gemini">Google · Gemini Transcribe</option>
+          </select>
+        </label>
         <div id="voiceManager">
+          <label class="field"><span data-i18n="modeLabel"></span>
+            <select id="voiceMode">
+              <option value="normal" data-i18n="modeNormal"></option>
+              <option value="adaptive" data-i18n="modeAdaptive"></option>
+              <option value="game" data-i18n="modeGame"></option>
+              <option value="song" data-i18n="modeSong"></option>
+            </select>
+          </label>
+          <small id="modeHint"></small>
           <strong id="voiceEdition" hidden></strong>
           <p class="reference-note" id="voiceInfo" role="status" data-i18n="voiceHint">首次使用請下載並執行 Windows AI 安裝程式，完成後再按 AI。</p>
+          <small id="vocalState" role="status"></small>
           <div class="voice-links">
+            <button id="voiceRefresh" type="button" data-i18n="modeRefresh"></button>
             <a id="voiceSetup" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="voiceInstaller">Windows AI 安裝程式</a>
             <button type="button" id="voiceFolder" data-i18n="voiceFolder" hidden>開啟安裝資料夾</button>
           </div>
         </div>
+        <div id="speechCloud" hidden>
+          <small data-i18n="speechNotice"></small>
+          <label>Transcribe API Key
+            <input type="password" id="transcribeKey" autocomplete="off" spellcheck="false" placeholder="Google AI Studio" />
+          </label>
+          <div class="voice-links">
+            <a href="https://aistudio.google.com/apikey" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="speechGet"></a>
+            <button id="transcribeDetect" type="button" data-i18n="speechDetect"></button>
+          </div>
+          <label><span data-i18n="speechModel"></span><select id="transcribeModel"></select></label>
+          <div class="speech-price">
+            <strong id="speechCost"></strong>
+            <small data-i18n="speechPrice"></small>
+            <a id="speechRates" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="speechRates"></a>
+          </div>
+          <button class="wide" id="transcribeSave" type="button" data-i18n="speechSave"></button>
+        </div>
+        <button type="button" hidden id="transcribeClear" data-i18n="speechClear"></button>
+        <small id="speechStatus" role="status"></small>
+      </section>
+      <section class="section card compact-actions">
+        <h2 data-i18n="voiceTab">AI 字幕</h2>
+        <div id="voiceQuick" hidden>
+          <small id="speechUsage" role="status" hidden></small>
+          <button type="button" class="wide" id="voiceToggle" data-i18n="voiceStart">使用 AI 語音字幕</button>
+
+        </div>
+
       </section>
     </section>
     <section id="panel-translation" class="panel">

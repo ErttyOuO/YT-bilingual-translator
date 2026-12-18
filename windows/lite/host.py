@@ -68,10 +68,12 @@ def pair_captions(engine,left,right,target):
         pass
     return separate()
 
-def recognize(engine,data,source):
+def recognize(engine,data,source,channel=None,mode=None,splitter=None):
     pcm=base64.b64decode(data,validate=True)
     if not 12800<=len(pcm)<=160000:raise ValueError()
-    return engine.asr(pcm,source if source in LANGS else None)
+    lang=source if source in LANGS else None
+    if channel:return channel.recognize(engine,pcm,lang,mode,splitter)
+    return engine.asr(pcm,lang)
 
 def send(i,result):
     data=json.dumps(dict(id=i,result=result)).encode()
@@ -79,7 +81,9 @@ def send(i,result):
     sys.stdout.buffer.flush()
 
 def run():
-    engine=None
+    import enhance
+    engine=splitter=None
+    channels={}
     try:
         while header:=sys.stdin.buffer.read(4):
             n,=struct.unpack('<I',header)
@@ -90,8 +94,21 @@ def run():
             try:
                 if msg.get('action') in ('status','folder'):
                     if msg['action']=='folder':os.startfile(ROOT)
-                    send(i,dict(installed=True,version=2,edition=(ROOT.parent/"edition").read_text().strip()))
+                    send(i,dict(installed=True,version=3,vocals=enhance.available(),edition=(ROOT.parent/"edition").read_text().strip()))
                     continue
+                mode=msg.get('mode','normal')
+                if msg.get('action')=='release' or mode not in enhance.MODES:
+                    channels.pop(i,None)
+                    if not channels and splitter:
+                        splitter.close()
+                        splitter=None
+                    if msg.get('action')=='release':continue
+                else:
+                    if not enhance.available():
+                        send(i,dict(error='vocals'))
+                        continue
+                    if i not in channels or 'pcm' not in msg:channels[i]=enhance.Channel()
+                    if splitter is None:splitter=enhance.Splitter()
                 target=msg['target'].lower()
                 if target in ('zh-hant','zh-hk','zh-tw'):target='zh-hant'
                 elif target.startswith('zh'):target='zh-hans'
@@ -102,10 +119,10 @@ def run():
                 source=msg.get('source','auto').lower().split('-')[0]
                 if engine is None:engine=Engine()
                 if 'pcm' not in msg:
-                    send(i,dict(ready=True,phrasePairs=True))
+                    send(i,dict(ready=True,mode=mode,phrasePairs=mode=="normal"))
                     continue
                 if type(msg['seq']) is not int:raise ValueError()
-                text=recognize(engine,msg['pcm'],source)
+                text=recognize(engine,msg['pcm'],source,channels.get(i),mode,splitter)
                 if 'nextPcm' in msg:
                     right=recognize(engine,msg['nextPcm'],source)
                     send(i,dict(seq=msg['seq'],parts=pair_captions(engine,text,right,target)))
@@ -114,5 +131,6 @@ def run():
             except Exception:
                 send(i,dict(error='failed'))
     finally:
+        if splitter:splitter.close()
         if engine:engine.close()
 if __name__=='__main__':run()

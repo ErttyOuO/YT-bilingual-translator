@@ -57,3 +57,5 @@ dialog.ytbbi-language-dialog::backdrop { background: #070f1066; }
   0%, 70% { text-decoration-color: currentColor; }
   100% { text-decoration-color: transparent; }
 }
+
+.ytbbi-language-dialog small {display:block;margin-top:12px;font:400 14px/1.5 system-ui,sans-serif;color:#b6e8d3}

@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync('voice.js','utf8').replace('  return { refresh, stop, toggle,',
   '  return { bind(s){ session=s; capture(s); }, phraseEnd, refresh, stop, toggle,');
 
-function playback(live,convertSingle,phrasePairs=false,samples=64000) {
+function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false) {
   let now=0, tick;
   const messages=[], lines=[], events={}, handlers={};
   const node={connect(){}};
@@ -14,7 +14,7 @@ function playback(live,convertSingle,phrasePairs=false,samples=64000) {
     captureStream:()=>({getAudioTracks:()=>[{addEventListener(){}}]}) };
   const api={convertSingle,id:()=>1,available:()=>true,video:()=>video, live:()=>live,player:()=>null,
     target:()=> 'zh-TW',showTranslation:()=>true,clear(){},render:m=>lines.push(m.translation)};
-  const s={phrasePairs,id:1,video,seq:0,events:new AbortController(),port:{postMessage:m=>messages.push(m)},
+  const s={cloud,usage:{seconds:0},phrasePairs,id:1,video,seq:0,events:new AbortController(),port:{postMessage:m=>messages.push(m)},
     context:{sampleRate:16000,createMediaStreamSource:()=>({connect(){}}),createScriptProcessor:()=>node}};
   const window={dispatchEvent(){},addEventListener(type,cb){handlers[type]=cb;}};
   const ctx={window, Event,location:{origin:'https://www.youtube.com'},MediaStream:class{}, btoa,
@@ -33,6 +33,14 @@ function playback(live,convertSingle,phrasePairs=false,samples=64000) {
 }
 
 (async()=>{
+  for (const live of [false,true]) {
+    const cloud=playback(live,null,false,64000,true);
+    cloud.feed(1800);
+    assert.equal(cloud.messages.length,0,'no duplicate billable previews');
+    cloud.feed(700,0);
+    assert.equal(cloud.messages.length,1);
+    assert.equal(cloud.voice.speechUsage.seconds,Buffer.from(cloud.messages[0].pcm,'base64').length/32000);
+  }
   for (const single of [true,false]) {
     const p=playback(false,()=> '後來');
     p.feed(2000);
