@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync('voice.js','utf8').replace('  return { refresh, stop, toggle,',
   '  return { bind(s){ session=s; capture(s); }, phraseEnd, refresh, stop, toggle,');
 
-function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false) {
+function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false,streaming=false,sampleRate=16000) {
   let now=0, tick;
   const messages=[], lines=[], events={}, handlers={};
   const node={connect(){}};
@@ -16,16 +16,18 @@ function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false
     captureStream:()=>stream };
   const api={convertSingle,id:()=>1,available:()=>true,video:()=>video, live:()=>live,player:()=>null,
     target:()=> 'zh-TW',showTranslation:()=>true,clear(){},render:m=>lines.push(m.translation)};
-  const s={cloud,usage:{seconds:0},phrasePairs,id:1,video,seq:0,events:new AbortController(),port:{postMessage:m=>messages.push(m)},
-    context:{sampleRate:16000,createMediaStreamSource:()=>({connect(){},disconnect(){this.detached=true;}}),createScriptProcessor:()=>node}};
+  const s={streaming,generation:0,cloud,usage:{seconds:0},phrasePairs,id:1,video,seq:0,events:new AbortController(),port:{postMessage:m=>messages.push(m)},
+    context:{sampleRate,createMediaStreamSource:()=>({connect(){},disconnect(){this.detached=true;}}),createScriptProcessor:()=>node}};
   const window={dispatchEvent(){},addEventListener(type,cb){handlers[type]=cb;}};
   const ctx={window, Event,location:{origin:'https://www.youtube.com'},MediaStream:class{}, btoa,
-    OfflineAudioContext:class {async decodeAudioData(){return {duration:samples/16000,getChannelData:()=>new Float32Array(samples).fill(.1)};}},
+    OfflineAudioContext:class {async decodeAudioData(){return {duration:samples/16000,getChannelData:()=>s.fixture || new Float32Array(samples).fill(.1)};}},
     setInterval(fn,ms){if(ms===(live?100:40))tick=fn;},setTimeout(){},clearTimeout(){},performance:{now:()=>now}};
   vm.runInNewContext(source,ctx);
   const voice=ctx.createYtbbiVoice(api);
   voice.bind(s);
   return {voice,lines,tracks,stream,s,messages,video,events,parts:parts=>s.reply({parts}),
+    audio(data){now+=data.length*1000/sampleRate;video.currentTime=now/1000;
+      node.onaudioprocess({inputBuffer:{getChannelData:()=>data}});},
     feed(ms,level=.1){now+=ms;video.currentTime+=ms/1000;
       node.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(ms*16).fill(level)}});},
     advance(ms){now+=ms;video.currentTime+=ms/1000;tick();},
@@ -58,7 +60,59 @@ function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false
   assert.equal(s.retrySilent,true,'rearm after sound resumes');
 }
 
+if (process.argv[2]) {
+  const bytes=require('node:child_process').execFileSync('ffmpeg',['-v','error','-i',process.argv[2],'-ac','1','-ar','48000','-f','f32le','pipe:1'],{maxBuffer:32000000});
+  const data=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4);
+  for(const live of [false,true]){
+    const c=playback(true,null,false,64000,true,live,48000), n=live?2048:4096, packets=[];
+    for(let i=0;i+n<=data.length;i+=n){
+      const before=c.messages.length;
+      c.audio(data.subarray(i,i+n));
+      if(c.messages.length>before){
+        packets.push(Math.round(c.video.currentTime*1000));
+        if(!live)c.answer('');
+      }
+    }
+    const gaps=packets.slice(1).map((ms,i)=>ms-packets[i]).sort((a,b)=>a-b);
+    console.log({stream:live,firstMs:packets[0],medianGap:gaps[Math.floor(gaps.length/2)],maxGap:gaps.at(-1),count:packets.length,seconds:c.s.usage.seconds});
+  }
+}
+
 (async()=>{
+  {
+  const vod=playback(false,null,false,640000,true);
+  vod.s.timed=true;
+  await vod.buffer();
+  assert(vod.messages[0].timed && atob(vod.messages[0].pcm).length<=160000);
+  vod.s.reply({timed:[{start:.1,end:1,original:'甲',single:true},{start:1.4,end:2.1,original:'乙',single:true}]});
+  assert(atob(vod.messages[1].pcm).length>320000);
+  vod.advance(10150);
+  assert.equal(vod.lines.at(-1),'甲');
+  vod.advance(1300);
+  assert.equal(vod.lines.at(-1),'乙');
+  vod.video.currentTime=10.2;
+  vod.events.seeking({type:'seeking'});
+  vod.events.seeked();
+  assert.equal(vod.lines.at(-1),'甲');
+  await vod.buffer();
+  assert.equal(vod.messages.length,2);
+  vod.video.currentTime=200;
+  vod.events.seeking({type:'seeking'});
+  assert.equal(vod.messages.at(-1).cancel,2);
+  console.log('PASS VOD warm start, merged PCM, clock, cached rewind and cancellation');
+  }
+  const liveTest=playback(true,text=>text.replace('听','聽'),false,64000,true,true);
+  liveTest.feed(80);
+  assert.equal(liveTest.messages.length,1);
+  assert.equal(atob(liveTest.messages[0].pcm).length,2560);
+  for(const [original,final] of [['听',false],['听到',false],['听到了',true],['下一句',true]]) {
+    liveTest.s.liveReply({original,final,single:true});
+  }
+  assert.deepEqual(liveTest.lines,['聽','聽到','聽到了','下一句']);
+  liveTest.events.seeking({type:'seeking'});
+  assert.equal(liveTest.messages.at(-1).reset,true);
+  assert.equal(liveTest.s.generation,1);
+
   for (const live of [false,true]) {
     const cloud=playback(live,null,false,64000,true);
     cloud.feed(1800);

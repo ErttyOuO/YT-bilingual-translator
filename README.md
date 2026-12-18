@@ -9,7 +9,7 @@
 **原文和譯文上下對照，點一下字幕就能查單字、聽發音、收藏例句。**
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-安裝擴充功能-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
-[![原始碼版本](https://img.shields.io/badge/原始碼-v0.70.7-127B65)](CHANGELOG.md)
+[![原始碼版本](https://img.shields.io/badge/原始碼-v0.74.0-127B65)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-38536B)](LICENSE)
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
@@ -20,7 +20,9 @@
 
 ## 雙語字幕怎麼看
 
-**Android Firefox 與行動版 YouTube**　字幕框會隨播放器寬度調整。雙語顯示時原文略小，譯文較大，長句保留完整文字。旋轉螢幕或切換網頁全螢幕後會重新排版。可在外掛調整字級或關閉原文。這些功能適用於瀏覽器中的 YouTube 網頁，不適用於 YouTube App。
+**手機字幕精簡模式**　到「字幕」頁選擇一般、迷你雙語（預設）或單行翻譯。手機及窄視窗直向觀看 YouTube 一般影片時，精簡字幕排在影片與標題之間。橫向、網頁全螢幕、Shorts 和嵌入式影片會留在畫面內。單行長譯文可左右滑動，譯文未就緒時可暫看原文。
+
+「整體字級」可設為 50%～125%，「原文相對字級」可設為主字幕的 50%～100%。兩項可以疊加。迷你雙語請同時勾選顯示原文與翻譯。這些設定適用於 Firefox 網頁，尚未在 Android 實機驗證，不適用於 YouTube App。
 
 **首次安裝**會自動開啟設定分頁。先選介面語言，再選字幕翻譯語言，按「開始使用」後會在同一分頁顯示離線圖解指南。想再看一次，請從外掛的「一般 → 快速操作 → 圖解入門指南」開啟。
 
@@ -111,7 +113,7 @@
 **平常看有字幕的影片**　使用 Firefox 140 以上的桌面版，從 [Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)。安裝後請依圖解指南開啟 CC 並確認雙語按鈕為綠色。
 
 <details>
-<summary>在 Firefox 暫時載入 v0.70.7 原始碼測試版</summary>
+<summary>在 Firefox 暫時載入 v0.74.0 原始碼測試版</summary>
 
 商店簽署版可能與這份原始碼不同。請下載並解壓縮整個專案。
 
@@ -150,7 +152,7 @@
 
 ## Netflix 倍速字幕（Beta）
 
-v0.70.7 原始碼測試功能，預設關閉。已在 Firefox 測試影片與模擬字幕軌上驗證，Netflix 會員影片尚待驗證。
+v0.71.0 原始碼測試功能，預設關閉。已在 Firefox 測試影片與模擬字幕軌上驗證，Netflix 會員影片尚待驗證。
 
 1. 在外掛基本設定選擇目標語言，勾選 **Netflix 倍速字幕**，重新整理播放頁。
 2. 只想看繁中時，目標選繁體中文即可。需要雙語時，勾選 **顯示第二語言**，選擇本集提供的語言，或選「自動」沿用播放器偏好。外掛優先採用可讀的官方目標語字幕，兩軌各按自身時間軸顯示。
@@ -174,7 +176,34 @@ v0.70.7 原始碼測試功能，預設關閉。已在 Firefox 測試影片與模
 | [Gemini 3.5 Transcribe](https://aistudio.google.com/docs/models/gemini-3.5-transcribe#pricing) | US$0.005 | US$0.05 | US$0.30 |
 | [Gemini Transcribe 1](https://aistudio.google.com/docs/models/gemini-transcribe-1#pricing) | US$0.0032 | US$0.032 | US$0.19 |
 
-免費層有配額限制，內容可能用於改善產品。付費按實際輸入及輸出 token 計算，預讀、跳轉與重播可能增加送出量。以上不含翻譯，並非帳單。直播也採分段請求，未使用 Live API。
+免費層有配額限制，內容可能用於改善產品。付費按實際輸入及輸出 token 計算，預讀、跳轉與重播可能增加送出量。以上不含翻譯，並非帳單。
+
+#### YouTube 影片如何預讀？
+
+選用 Gemini 3.5 Transcribe 時，能取得 WebM 預讀音訊的影片會先辨識一小段，再合併相鄰音訊，每次最多 20 秒。外掛按 Google 回傳的逐詞時間戳換句，影片跳轉時優先沿用近期快取。無法取得預讀音訊時，仍以播放中的聲音分段辨識。減少請求次數不代表音訊費用等比例降低。
+
+#### 如何選擇 API 配額？
+
+在「AI 字幕」選擇雲端引擎，於 Transcribe API Key 下方找到「YouTube 預讀速度」。查看 [AI Studio 模型配額](https://aistudio.google.com/rate-limit)，選擇金鑰所屬專案，核對轉錄模型的 RPM（每分鐘請求上限）。儲存後，下次啟用辨識時生效。
+
+| 模式 | 適用情境 |
+| --- | --- |
+| 自動調整（預設） | 不確定配額時選用。從每分鐘 5 次開始，遇到暫時限流降至 2 次，之後每約一分鐘恢復 1 次，最多 5 次。不讀取帳單。 |
+| 免費／保守 | 免費專案或希望限制速度，每分鐘最多 5 次。 |
+| 付費／加速 | 付費專案且可用配額至少 15 RPM，每分鐘最多 15 次。預付與後付都請先查配額。 |
+| 自訂 | 填入 1～120 的整數。其他程式也使用同一專案時，請預留配額。 |
+
+這些數字是外掛的限制，按模型跨分頁共用 60.5 秒的滾動視窗，只控制 YouTube 影片預讀。選擇付費不會升級帳戶，選擇免費也不會免除付費專案的帳單。模型、切段長度、預讀距離與 Live 1 設定均不變。相同用量的單價不變，實際多處理的音訊、重播、重試與翻譯可能增加費用。請以 [AI Studio 帳單](https://aistudio.google.com/billing) 為準。
+
+暫時限流時會顯示等待秒數，預讀最多重試兩次，若辨識出每日配額用完則停止。直播等待時會略過過期音訊，不會暫停影片。
+
+#### 直播想更快看到字幕？
+
+在「AI 字幕」選擇 Gemini 雲端轉錄，填入金鑰，確認已勾選「直播改用 Gemini Transcribe Live 1（Beta）」並儲存。開啟 YouTube 直播或 Twitch，按播放器的 AI 按鈕確認。首次設定雲端直播優先使用 Live 1，已明確關閉者保留原設定。一般影片仍用上方分段模型，取消勾選即可讓直播也回到分段模式。
+
+串流會先顯示辨識中的原文，停頓後更新定稿，再依設定翻譯。新句由下方淡入，同一句修字時維持位置。開啟系統的減少動態效果設定可停用動畫。
+
+[Live 1 費率](https://aistudio.google.com/docs/models/gemini-transcribe-live-1#pricing)另計，付費估算每小時約 US$0.38，包含串流中的靜音，不含翻譯。需有該模型使用權。長時間直播會重連，交界處可能漏字。
 
 ### 本機 AI 語意校正（中文 Beta）
 

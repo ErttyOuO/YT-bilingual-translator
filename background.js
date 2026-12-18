@@ -735,7 +735,17 @@
     }, priority, signal);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new ProviderError(providerKey, getGeminiErrorMessage(data, response.status), response.status);
+      const error=new ProviderError(providerKey, getGeminiErrorMessage(data, response.status), response.status);
+      if (response.status===429 && payload.generationConfig?.audioTranscriptionConfig) {
+        const details=data.error?.details || [];
+        const ids=details.flatMap(d=>d.violations||[]).map(v=>v.quotaId).join(' ');
+        error.daily=/perday|daily/i.test(ids);
+        error.minute=/perminute/i.test(ids);
+        const retry=parseFloat(details.find(d=>d.retryDelay)?.retryDelay);
+        const after=Number(response.headers?.get('Retry-After'));
+        error.retryMs=Math.ceil(Math.max(0,retry||0,after||0)*1000);
+      }
+      throw error;
     }
     return data;
   };
@@ -888,9 +898,9 @@
   // Only non-streaming models with the verified generateContent schema.
   const transcriptionModels = new Set(['gemini-3.5-transcribe', 'gemini-transcribe-1']);
   function wavAudio(pcm) {
-    if (typeof pcm !== 'string' || pcm.length > 213336) throw Error('pcm');
+    if (typeof pcm !== 'string' || pcm.length > 853336) throw Error('pcm');
     const raw = atob(pcm);
-    if (!raw.length || raw.length % 2 || raw.length > 160000) throw Error('pcm');
+    if (!raw.length || raw.length % 2 || raw.length > 640000) throw Error('pcm');
     const bytes = new Uint8Array(44);
     const view = new DataView(bytes.buffer);
     const word = (offset, value) => view.setUint16(offset, value, true);
@@ -1007,9 +1017,86 @@
     });
   });
 
-  async function cloudSpeech({apiKey,model,source,target,review}, pcm, signal) {
+  function timedPhrases(parts,duration) {
+    const cues=[];
+    for (const segment of parts) {
+      let line;
+      for (const word of segment.words || []) {
+        const start=parseFloat(word.startOffset ?? '0s'), end=Math.min(duration,parseFloat(word.endOffset));
+        const text=word.word?.trim();
+        if (!text || !Number.isFinite(start) || !Number.isFinite(end) || start<0 || end<start) continue;
+        if (!line || start-line.end>.45 || end-line.start>5 || /[。！？.!?]["”」]?$/.test(line.text)) {
+          line={start,end,text,languageCode:segment.languageCode};
+          cues.push(line);
+        } else {
+          const space=/[\p{Script=Latin}\d]$/u.test(line.text) && /^\p{Script=Latin}/u.test(text);
+          line.text+=(space?' ':'')+text;
+          line.end=Math.max(line.end,end);
+        }
+      }
+    }
+    return cues.filter(c=>c.end>c.start);
+  }
+
+  // Share a rolling budget across tabs. Never persist credentials or audio.
+  const speechBudget=new Map();
+  function prefetchLimit(config,budget,now) {
+    if (config.speechPace==='paid') return 15;
+    if (config.speechPace==='free') return 5;
+    if (config.speechPace==='custom' && Number.isInteger(config.speechRpm) &&
+        config.speechRpm>=1 && config.speechRpm<=120) return config.speechRpm;
+    if (budget.reducedAt==null) return 5;
+    return Math.min(5,2+Math.floor(Math.max(0,now-budget.reducedAt)/60500));
+  }
+  function waitSpeech(ms,signal) {
+    return new Promise((resolve,reject)=>{
+      const abort=()=>{clearTimeout(timer);reject(signal.reason);};
+      const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},ms);
+      signal.addEventListener('abort',abort,{once:true});
+    });
+  }
+  async function scheduledSpeech(config,message,signal,notify) {
+    const {pcm,timed}=message;
+    const seconds=atob(pcm).length/32000;
+    let budget=speechBudget.get(config.model);
+    if (!budget) speechBudget.set(config.model,budget={times:[],until:0});
+    let retries=0;
+    for (;;) {
+      signal.throwIfAborted();
+      const now=Date.now();
+      budget.times=budget.times.filter(t=>now-t<60500);
+      const limit=prefetchLimit(config,budget,now);
+      const delay=Math.max(budget.until,timed && budget.times.length>=limit ?
+        budget.times[budget.times.length-limit]+60500 : 0)-now;
+      if (delay>0) {
+        notify({waitMs:delay});
+        await waitSpeech(delay,signal);
+        continue;
+      }
+      if (timed) budget.times.push(now);
+      notify({attempt:retries+1,seconds});
+      try { return await cloudSpeech(config,pcm,signal,timed,seconds); }
+      catch (error) {
+        if (error.status!==429 || error.daily || error.retryMs>90000) throw error;
+        if (timed) budget.reducedAt=Date.now();
+        const pause=error.retryMs || (error.minute?60500:5000*2**retries);
+        budget.until=Math.max(budget.until,Date.now()+pause);
+        if (++retries>2) throw error;
+        // Unbuffered segments become stale while waiting. Resume from fresh audio.
+        if (!timed) {
+          notify({waitMs:pause});
+          await waitSpeech(pause,signal);
+          return {expired:true,original:'',translation:''};
+        }
+      }
+    }
+  }
+
+  async function cloudSpeech(config,pcm,signal,timed,seconds) {
+    const {apiKey,model,source}=config;
     const audioTranscriptionConfig = { mode:'VERBATIM' };
     if (Object.hasOwn(speechLocales,source)) audioTranscriptionConfig.languageCodes = [speechLocales[source]];
+    if (timed) audioTranscriptionConfig.wordTimestamp=true;
     const data = await callGeminiGenerateContent({apiKey,model,signal,payload:{
       contents:[{role:'user',parts:[{inlineData:{mimeType:'audio/wav',data:wavAudio(pcm)}}]}],
       generationConfig:{audioTranscriptionConfig}
@@ -1018,6 +1105,19 @@
     if (!candidate || (candidate.finishReason && candidate.finishReason !== 'STOP')) throw Error('transcription');
     const parts = candidate.content?.parts || [];
     const segments = parts.map(p=>p.audioTranscription).filter(Boolean);
+    if (timed) {
+      const lines=timedPhrases(segments,seconds);
+      if (lines.length) {
+        const results=await Promise.all(lines.map(async line=>({
+          start:line.start,end:line.end,...await speechLine(config,[line],[],signal)
+        })));
+        return {timed:results,translationFailed:results.some(r=>r.translationFailed)};
+      }
+    }
+    return speechLine(config,segments,parts,signal);
+  }
+
+  async function speechLine({source,target,review},segments,parts,signal) {
     let original = (segments.length ? segments : parts.filter(p=>!p.thought)).map(p=>p.text || '').join('').trim();
     if (!original || signal.aborted) return {original:'',translation:''};
     const languages = new Set(segments.map(s=>s.languageCode?.split('-')[0]).filter(Boolean));
@@ -1044,9 +1144,9 @@
         !/^https:\/\/([\w-]+\.)*(youtube\.com|twitch\.tv)\//i.test(port.sender.url || '')) return;
     const controller = new AbortController();
     const {signal} = controller;
-    let config, busy=false;
+    let config, busy=false, streaming, liveRevision=0, pendingSpeech;
     const changed = (changes,area) => {
-      if (area==='local' && ['voiceEngine','transcribeKey','transcribeModel','speechReview'].some(k=>changes[k] && changes[k].oldValue!==changes[k].newValue)) {
+      if (area==='local' && ['voiceEngine','transcribeKey','transcribeModel','speechReview','speechLive'].some(k=>changes[k] && changes[k].oldValue!==changes[k].newValue)) {
         controller.abort();
         port.disconnect();
         EXT.storage.onChanged.removeListener(changed);
@@ -1058,23 +1158,68 @@
       EXT.storage.onChanged.removeListener(changed);
     });
     port.onMessage.addListener(async message=>{
+      if (message.cancel!=null && message.cancel===pendingSpeech?.seq) {
+        pendingSpeech.controller.abort();
+        return;
+      }
       if (signal.aborted || message.keepAlive || busy) return;
       busy=true;
       try {
         if (!config) {
-          const {voiceEngine,transcribeKey,transcribeModel,speechReview} = await storageGet(['voiceEngine','transcribeKey','transcribeModel','speechReview']);
+          const {voiceEngine,transcribeKey,transcribeModel,speechReview,speechLive,speechPace,speechRpm} = await storageGet(['voiceEngine','transcribeKey','transcribeModel','speechReview','speechLive','speechPace','speechRpm']);
           if (signal.aborted) return;
+          if (message.model==='gemini-transcribe-live-1' && speechLive!==false &&
+              voiceEngine==='gemini' && transcribeKey && message.target) {
+            const {source,target}=message;
+            config={source,target};
+            streaming=globalThis.createLiveASR({
+              key:transcribeKey,source:Object.hasOwn(speechLocales,source)?speechLocales[source]:null,signal,
+              fail:(error='cloud')=>{ if (!signal.aborted) port.postMessage({error}); },
+              waiting:waitMs=>{ if (!signal.aborted) port.postMessage({waitMs}); },
+              emit(original,final,code,generation) {
+                if (signal.aborted) return;
+                const rev=++liveRevision;
+                const lang=code?.split('-')[0] || source;
+                const single=lang===target.split('-')[0] || (/^zh/i.test(target) && lang==='auto' &&
+                  /\p{Script=Han}/u.test(original) && !/[ぁ-ヿ가-힣]/u.test(original));
+                const result={stream:true,generation,original,final,single,translation:''};
+                port.postMessage(result);
+                if (single || !final) return;
+                // Translate only committed text. A late result must not overwrite a new utterance.
+                translateText({text:original,sourceLang:lang,targetLang:target}).then(translation=>{
+                  if (!signal.aborted && rev===liveRevision) port.postMessage({...result,translation,update:true});
+                }).catch(()=>{
+                  if (!signal.aborted && rev===liveRevision) port.postMessage({...result,translationFailed:true,update:true});
+                });
+              }
+            });
+            port.postMessage({ready:true});
+            return;
+          }
           if (voiceEngine!=='gemini' || !transcribeKey || !transcriptionModels.has(transcribeModel) ||
               !message.target || message.model!==transcribeModel) throw Error('settings');
-          config={apiKey:transcribeKey,model:transcribeModel,target:message.target,source:message.source,
+          config={apiKey:transcribeKey,model:transcribeModel,speechPace,speechRpm,target:message.target,source:message.source,
             review:!message.playerReview && speechReview===true && ['zh','auto'].includes(message.source) ? openReview(port.sender.tab.title,signal) : null};
           port.postMessage({ready:true});
         } else {
-          const result = await cloudSpeech(config,message.pcm,signal);
-          if (!signal.aborted) port.postMessage({seq:message.seq,...result});
+          if (streaming) {
+            if (message.reset) liveRevision++;
+            streaming(message);
+            return;
+          }
+          const job=pendingSpeech={seq:message.seq,controller:new AbortController()};
+          const abort=()=>job.controller.abort();
+          signal.addEventListener('abort',abort,{once:true});
+          try {
+            const result=await scheduledSpeech(config,message,job.controller.signal,m=>port.postMessage(m));
+            if (!signal.aborted) port.postMessage({seq:message.seq,...result});
+          } catch(error) {
+            if (!job.controller.signal.aborted) throw error;
+            if (!signal.aborted) port.postMessage({seq:message.seq,expired:true});
+          } finally { signal.removeEventListener('abort',abort);pendingSpeech=null; }
         }
       } catch (error) {
-        if (!signal.aborted) port.postMessage({error:error.status===429?'quota':'cloud'});
+        if (!signal.aborted) port.postMessage({error:error.daily?'daily':error.status===429?'quota':'cloud'});
       } finally { busy=false; }
     });
     port.postMessage({connected:true});

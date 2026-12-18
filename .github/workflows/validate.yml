@@ -21,6 +21,7 @@ jobs:
           node --check background.js
           node --check voice-background.js
           node --check voice.js
+          node --check live-asr.js
           node --check content.js
           node --check twitch-content.js
           node --check page-bridge.js
@@ -38,3 +39,5 @@ jobs:
           node tests/niconico-regression.cjs
           node tests/voice-phrases.cjs
           node tests/voice-recovery.cjs
+          node tests/speech-pace.cjs
+          node tests/vod-timing.cjs

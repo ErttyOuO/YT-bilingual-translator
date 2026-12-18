@@ -185,7 +185,33 @@
             <a href="https://aistudio.google.com/apikey" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="speechGet"></a>
             <button id="transcribeDetect" type="button" data-i18n="speechDetect"></button>
           </div>
+          <div class="speech-budget">
+            <label><span data-i18n="speechPace"></span>
+              <select id="speechPace" aria-describedby="speechPaceHint">
+                <option value="auto" data-i18n="paceAuto"></option>
+                <option value="free" data-i18n="paceFree"></option>
+                <option value="paid" data-i18n="pacePaid"></option>
+                <option value="custom" data-i18n="paceCustom"></option>
+              </select>
+            </label>
+            <label id="speechRpmRow" hidden><span data-i18n="speechRpm"></span>
+              <input type="number" id="speechRpm" min="1" max="120" step="1" required value="5">
+            </label>
+            <small id="speechPaceHint" role="status"></small>
+            <small data-i18n="paceScope"></small>
+            <details>
+              <summary data-i18n="paceHelp"></summary>
+              <p data-i18n="paceAccount"></p>
+              <p data-i18n="paceFees"></p>
+              <div class="voice-links">
+                <a href="https://aistudio.google.com/rate-limit" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="paceLimits"></a>
+                <a href="https://aistudio.google.com/billing" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="paceBilling"></a>
+              </div>
+            </details>
+          </div>
           <label><span data-i18n="speechModel"></span><select id="transcribeModel"></select></label>
+          <label class="check"><input id="speechLive" type="checkbox"><span data-i18n="speechLive"></span></label>
+          <small data-i18n="speechLiveHint"></small>
           <div class="speech-price">
             <strong id="speechCost"></strong>
             <small data-i18n="speechPrice"></small>
@@ -361,6 +387,18 @@
     <section id="panel-subtitle" class="panel">
       <section class="section card grid2">
         <h2 class="full" data-i18n="displaySection">字幕顯示</h2>
+        <div class="full mobile-options">
+          <label class="field"><span data-i18n="mobileHeading">手機字幕精簡模式</span>
+            <select id="mobileMode">
+              <option value="standard" data-i18n="mobileStandard">一般（維持影片內）</option>
+              <option value="mini" data-i18n="mobileMini">迷你雙語</option>
+              <option value="single" data-i18n="mobileSingle">單行翻譯</option>
+            </select>
+          </label>
+          <small data-i18n="mobileHint">YouTube 直向時移到影片下方，橫向或全螢幕時回到影片內。長譯文可左右滑動。</small>
+          <label class="range"><span><span data-i18n="mobileScale">整體字級</span> <b id="mobileScaleLabel"></b></span><input id="mobileScale" type="range" min="50" max="125" step="5"></label>
+          <label class="range" id="mobileRatioRow"><span><span data-i18n="mobileRatio">原文相對字級</span> <b id="mobileRatioLabel"></b></span><input id="mobileRatio" type="range" min="50" max="100" step="5"></label>
+        </div>
         <label class="check"><input id="showOriginal" type="checkbox" /> <span data-i18n="showOriginal">顯示原文</span></label>
         <label class="check"><input id="showTranslation" type="checkbox" /> <span data-i18n="showTranslation">顯示翻譯</span></label>
         <label class="check"><input id="hideNativeCaptions" type="checkbox" /> <span data-i18n="hideNativeCaptions">隱藏 YouTube 原字幕</span></label>

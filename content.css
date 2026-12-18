@@ -693,11 +693,37 @@ html .ytbbi-overlay.ytbbi-mobile :is(.ytbbi-original,.ytbbi-translation) {
   font-size: var(--ytbbi-font-size);
 }
 html .ytbbi-overlay.ytbbi-mobile-dual .ytbbi-original {
-  font-size: max(11px, calc(var(--ytbbi-font-size) * .8));
+  font-size: calc(var(--ytbbi-font-size) * var(--ytbbi-ratio,.75));
 }
 html .ytbbi-overlay.ytbbi-mobile .ytbbi-word {
   max-width: 100%;
   padding: 0;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.ytbbi-mobile-space { flex: none; width: 100%; pointer-events: none; }
+html .ytbbi-overlay.ytbbi-compact .ytbbi-drag-handle { display:none; }
+html .ytbbi-overlay.ytbbi-compact .ytbbi-card { cursor:default; touch-action:pan-y pinch-zoom; }
+html .ytbbi-overlay.ytbbi-docked {
+  width: var(--ytbbi-overlay-max-width);
+  max-width: 100vw;
+  line-height: 0;
+  background:#10191e;
+}
+html .ytbbi-overlay.ytbbi-docked .ytbbi-card {
+  display:flex; width:100%; min-height: 3em; justify-content:center;
+  font-size:var(--ytbbi-font-size); gap:3px; padding:7px 12px;
+  background:transparent; border-radius:0;
+}
+html .ytbbi-overlay.ytbbi-docked :is(.ytbbi-original,.ytbbi-translation,.ytbbi-status) {
+  color: white; text-shadow:none; -webkit-text-stroke:0;
+}
+html .ytbbi-overlay.ytbbi-docked.ytbbi-mobile-dual .ytbbi-original {color:#b7d7e5;opacity:1;}
+html .ytbbi-overlay.ytbbi-single .ytbbi-card { min-height:0; touch-action:pan-x pan-y pinch-zoom; }
+html .ytbbi-single .ytbbi-card:has(.ytbbi-translation:not(:empty)) :is(.ytbbi-original,.ytbbi-status) { display:none!important; }
+html .ytbbi-single .ytbbi-card:has(.ytbbi-original:not(:empty)) .ytbbi-status { display:none!important; }
+html .ytbbi-overlay.ytbbi-single :is(.ytbbi-translation,.ytbbi-original) {
+  white-space:nowrap; overflow-x:auto; scrollbar-width:none; text-align:start;
+  width:fit-content; max-width:100%; margin:auto; touch-action:pan-x pan-y pinch-zoom;
 }

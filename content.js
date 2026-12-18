@@ -10,6 +10,7 @@
     youtubeEnabled: true, youtubeVoice: false,
     uiLanguage: 'zh-TW',
     targetLang: 'zh-TW',
+    mobileMode:'mini', mobileScale:100, mobileRatio:75,
     showOriginal: true,
     showTranslation: true,
     hideNativeCaptions: true,
@@ -824,6 +825,7 @@
     state.overlayObservedPlayer = null;
     if (state.overlayGeometryRaf) cancelAnimationFrame(state.overlayGeometryRaf);
     state.overlayGeometryRaf = 0;
+    releaseMobileSpace();
     state.overlay?.remove?.();
     state.overlay = null;
     state.overlayCard = null;
@@ -1039,14 +1041,14 @@
       if (!isSupportedVideoPage() || !overlay?.isConnected) return;
       // Hidden subtitles are repositioned by showOverlay() before becoming visible.
       // Skipping geometry work here avoids layout reads during unrelated page activity.
-      if (!overlay.classList.contains('ytbbi-visible') && !state.dragState) return;
+      if (!overlay.classList.contains('ytbbi-visible') && !state.dragState) { releaseMobileSpace(); return; }
       ensureOverlayHost();
       applyOverlayPositionForCurrentVideo();
     });
   };
 
   const scheduleOverlayGeometryFromScroll = () => {
-    if (state.settings.recalculateOnScroll === false) return;
+    if (state.settings.recalculateOnScroll === false && !mobileSpace) return;
     const overlay = state.overlay;
     if (!overlay?.isConnected || !overlay.classList.contains('ytbbi-visible')) return;
     // Default behavior keeps dragged subtitles anchored to their page position.
@@ -1056,7 +1058,7 @@
   };
 
   const scheduleOverlayGeometryFromViewportResize = () => {
-    if (state.settings.recalculateOnViewportResize === false) return;
+    if (state.settings.recalculateOnViewportResize === false && !state.overlay?.classList.contains('ytbbi-compact')) return;
     scheduleOverlayGeometryUpdate();
   };
 
@@ -1255,6 +1257,7 @@
     if (state.settings.showTranslation) {
       if (state.lastRenderedTranslation !== translationText) {
         state.translationEl.textContent = translationText;
+        if (state.settings.mobileMode === 'single') state.translationEl.scrollLeft = 0;
         state.lastRenderedTranslation = translationText;
       }
     } else if (state.lastRenderedTranslation) {
@@ -1274,6 +1277,7 @@
       statusText;
 
     overlay.classList.toggle('ytbbi-visible', (voice?.active || isYouTubeBilingualEnabled()) && !!hasVisibleText);
+    if (!hasVisibleText) releaseMobileSpace();
     scheduleOverlayGeometryUpdate();
   };
 
@@ -1343,6 +1347,8 @@
     }
     if (force) setOverlayInteractionActive(false);
     state.overlay.classList.remove('ytbbi-visible');
+    state.lastOverlaySignature = '';
+    if (force) releaseMobileSpace();
   };
 
   const getVisibleCaptionText = () => {
@@ -1588,21 +1594,68 @@
   };
 
   const mobilePlayer = /Android/i.test(globalThis.navigator?.userAgent) || globalThis.location?.hostname === 'm.youtube.com';
-  function fitMobileCaption(overlay, rect) {
-    if (!mobilePlayer) return;
-    overlay.classList.add('ytbbi-mobile');
-    // Use the player, not the page width (portrait embeds, Shorts and rotation).
-    const normal = Math.min(18, Math.max(14, rect.width * .022));
-    const scale = state.settings.fontSize / DEFAULT_SETTINGS.fontSize;
-    const size = Math.max(12, Math.round(normal * scale));
-    overlay.style.setProperty('--ytbbi-font-size', size + 'px');
-    const dual = !!(state.settings.showOriginal && state.settings.showTranslation &&
-      state.originalEl?.textContent && state.translationEl?.textContent);
-    overlay.classList.toggle('ytbbi-mobile-dual', dual);
-    // Long cues keep every word and can use a slightly tighter layout.
-    if (size > 12 && overlay.offsetHeight > rect.height * .27) {
-      overlay.style.setProperty('--ytbbi-font-size', Math.max(12,size-2) + 'px');
+  let narrowSession = false;
+  let mobileSpace;
+  function releaseMobileSpace() {
+    mobileSpace?.remove();
+    mobileSpace = null;
+  }
+
+  function reserveMobileSpace(player, rect, height) {
+    // Reserve space outside the video wrapper so YouTube's title and actions remain usable.
+    let anchor = player.closest('#player-container-outer, #player-container-id, ytm-player-container, #player-container') || player;
+    if (anchor === document.body || !anchor.parentElement) return false;
+    if (anchor.getBoundingClientRect().height > rect.height + 8) anchor = player;
+    // Leave a fixed/aspect-ratio wrapper intact, including nested desktop players.
+    while (anchor.parentElement && anchor.parentElement !== document.body) {
+      const parent = anchor.parentElement;
+      const bounds = parent.getBoundingClientRect();
+      if (Math.abs(bounds.bottom-rect.bottom)>4 || Math.abs(bounds.height-rect.height)>8) break;
+      anchor = parent;
     }
+    if (!mobileSpace) {
+      mobileSpace = document.createElement('div');
+      mobileSpace.className = 'ytbbi-mobile-space';
+      mobileSpace.setAttribute('aria-hidden','true');
+    }
+    if (anchor.nextElementSibling !== mobileSpace) anchor.after(mobileSpace);
+    const value = Math.ceil(height) + 'px';
+    if (mobileSpace.style.height !== value) mobileSpace.style.height = value;
+    return true;
+  }
+
+  function fitMobileCaption(overlay, rect) {
+    // Desktop-site mode can hide the Android UA. Keep the narrow layout through rotation.
+    if (!document.fullscreenElement) {
+      if (window.innerWidth <= 640) narrowSession = true;
+      else if (window.innerHeight > 640) narrowSession = false;
+    }
+    const mobile = mobilePlayer || narrowSession || (navigator.maxTouchPoints > 0 && window.innerHeight <= 540);
+    const compact = mobile && state.settings.mobileMode !== 'standard';
+    const single = compact && state.settings.mobileMode === 'single';
+    const dock = compact && isWatchPage() && !document.fullscreenElement &&
+      window.innerHeight > window.innerWidth && rect.height < window.innerHeight * .8;
+    overlay.classList.toggle('ytbbi-mobile',mobile);
+    overlay.classList.toggle('ytbbi-compact',compact);
+    overlay.classList.toggle('ytbbi-single',single);
+    overlay.classList.toggle('ytbbi-docked',dock);
+    if (!dock) releaseMobileSpace();
+    if (!mobile) {
+      overlay.style.removeProperty('--ytbbi-font-size');
+      overlay.classList.remove('ytbbi-mobile-dual');
+      return;
+    }
+    const scale = state.settings.fontSize / DEFAULT_SETTINGS.fontSize * state.settings.mobileScale / 100;
+    const normal = Math.min(18, Math.max(dock ? 16 : 14, rect.width * .022));
+    const size = Math.max(7, normal * scale);
+    const dual = !single && state.settings.showOriginal && state.settings.showTranslation &&
+      !!state.originalEl?.textContent && !!state.translationEl?.textContent;
+    overlay.classList.toggle('ytbbi-mobile-dual',dual);
+    overlay.style.setProperty('--ytbbi-ratio',state.settings.mobileRatio / 100);
+    overlay.style.setProperty('--ytbbi-font-size',size+'px');
+    if (!dock && size > 12 && overlay.offsetHeight > rect.height * .27)
+      overlay.style.setProperty('--ytbbi-font-size', Math.max(12,size-2) + 'px');
+    return dock;
   }
 
   const applyOverlayPositionForCurrentVideo = () => {
@@ -1615,9 +1668,17 @@
     if (playerRect.width <= 1 || playerRect.height <= 1) return;
     overlay.style.setProperty('--ytbbi-overlay-max-width', `${getOverlayMaxWidthPx(playerRect)}px`);
 
-    fitMobileCaption(overlay, playerRect);
+    const dock = fitMobileCaption(overlay, playerRect);
+    if (dock) overlay.style.setProperty('--ytbbi-overlay-max-width',playerRect.width+'px');
     const overlaySize = getOverlayRectSize();
-    const pos = readOverlayPositionForCurrentVideo();
+    if (dock && overlay.classList.contains('ytbbi-visible') &&
+        reserveMobileSpace(player,playerRect,overlaySize.height)) {
+      overlay.classList.remove('ytbbi-dragged','ytbbi-page-position','ytbbi-viewport-position');
+      setOverlayViewportPixels(playerRect.left,playerRect.bottom,overlaySize);
+      return;
+    }
+    if (dock) releaseMobileSpace();
+    const pos = overlay.classList.contains('ytbbi-compact') ? null : readOverlayPositionForCurrentVideo();
 
     if (pos?.mode === 'page') {
       const scroll = getPageScrollOffset();
@@ -1762,6 +1823,7 @@
     };
 
     state.overlayCard.addEventListener('pointerdown', (event) => {
+      if (state.overlay?.classList.contains('ytbbi-compact')) return;
       if (event.button !== undefined && event.button !== 0) return;
       if (event.isPrimary === false) return;
 
@@ -4595,7 +4657,7 @@
   // Settings that only change how the overlay looks. Changing them (including
   // the in-player on/off button) must not refetch captions or drop translations.
   const DISPLAY_ONLY_SETTING_KEYS = new Set([
-    'enabled', 'youtubeEnabled', 'hideNativeCaptions', 'showOriginal', 'showTranslation', 'fontSize', 'bottomPercent',
+    'mobileMode', 'mobileScale', 'mobileRatio', 'enabled', 'youtubeEnabled', 'hideNativeCaptions', 'showOriginal', 'showTranslation', 'fontSize', 'bottomPercent',
     'maxWidthPercent', 'showWordUnderline', 'uiLanguage', 'recalculateOnScroll', 'recalculateOnViewportResize'
   ]);
 
@@ -4605,6 +4667,7 @@
     if (!isYouTubeBilingualEnabled()) voice?.stop();
     voice?.refresh(state.playerToggleButton);
     applySettingsToDom();
+    if (state.overlay?.isConnected) scheduleOverlayGeometryUpdate();
     updatePlayerToggleState();
     if (!isSupportedVideoPage()) return;
     if (!isYouTubeBilingualEnabled()) {

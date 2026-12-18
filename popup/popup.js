@@ -17,6 +17,7 @@
     niconicoChineseEnabled: true,
     uiLanguage: 'zh-TW',
     targetLang: 'zh-TW',
+    mobileMode: 'mini', mobileScale: 100, mobileRatio: 75,
     showOriginal: true,
     showTranslation: true,
     hideNativeCaptions: true,
@@ -145,6 +146,7 @@
     'learningMode',
     'targetLang',
     'sourceLang',
+    'mobileMode', 'mobileScale', 'mobileRatio',
     'showOriginal',
     'showTranslation',
     'hideNativeCaptions',
@@ -223,6 +225,8 @@
   };
 
   const updateRangeLabels = () => {
+    for (const id of ['mobileScale','mobileRatio']) $(id+'Label').textContent = $(id).value+'%';
+    $('mobileRatioRow').hidden = $('mobileMode').value==='single';
     if ($('fontSizeLabel') && $('fontSize')) $('fontSizeLabel').textContent = `${$('fontSize').value}px`;
     if ($('bottomPercentLabel') && $('bottomPercent')) $('bottomPercentLabel').textContent = `${$('bottomPercent').value}%`;
     if ($('maxWidthPercentLabel') && $('maxWidthPercent')) $('maxWidthPercentLabel').textContent = `${$('maxWidthPercent').value}%`;
@@ -640,6 +644,9 @@
     learningMode: $('learningMode') ? $('learningMode').value : 'auto-target',
     targetLang: $('targetLang') ? $('targetLang').value : DEFAULT_SETTINGS.targetLang,
     sourceLang: 'auto',
+    mobileMode: $('mobileMode').value,
+    mobileScale: Number($('mobileScale').value),
+    mobileRatio: Number($('mobileRatio').value),
     showOriginal: $('showOriginal').checked,
     showTranslation: $('showTranslation').checked,
     hideNativeCaptions: $('enabled').checked,
@@ -696,6 +703,7 @@
     if ($('learningMode')) $('learningMode').value = settings.learningMode || 'auto-target';
     if ($('targetLang')) $('targetLang').value = settings.targetLang || DEFAULT_SETTINGS.targetLang;
     if ($('sourceLang')) $('sourceLang').value = 'auto';
+    for (const key of ['mobileMode','mobileScale','mobileRatio']) $(key).value = settings[key] ?? DEFAULT_SETTINGS[key];
     $('showOriginal').checked = !!settings.showOriginal;
     $('showTranslation').checked = !!settings.showTranslation;
     $('hideNativeCaptions').checked = !!settings.enabled;
@@ -789,7 +797,7 @@
   };
 
   const reset = async () => {
-    await storageSet({...DEFAULT_SETTINGS,voiceEngine:'local',voiceMode:'normal',localReview:false,speechReview:false,transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'});
+    await storageSet({...DEFAULT_SETTINGS,voiceEngine:'local',voiceMode:'normal',localReview:false,speechReview:false,speechLive:true,speechPace:'auto',speechRpm:5,transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'});
     renderSpeech({});
     writeForm(DEFAULT_SETTINGS);
     applyI18n();
@@ -974,11 +982,18 @@
   // Only the current YouTube watch tab can start a capture. A stale popup
   // must never start capture after a navigation to another video.
   let speechRevision=0;
-  const speechRate = id => id==='gemini-transcribe-1' ? .0032 : .005;
+  const speechRate = id => id==='gemini-transcribe-live-1' ? .0064 : id==='gemini-transcribe-1' ? .0032 : .005;
+  function showPace() {
+    const mode=$('speechPace').value;
+    $('speechRpmRow').hidden=mode!=='custom';
+    $('speechRpm').disabled=mode!=='custom';
+    $('speechPaceHint').textContent=t({auto:'paceAutoHint',free:'paceFreeHint',paid:'pacePaidHint',custom:'paceCustomHint'}[mode]);
+  }
   function speechPrice() {
+    const live=$('speechLive').checked;
     const id=$('transcribeModel').value;
-    const rate=speechRate(id);
-    $('speechCost').textContent=[10,60].map(n=>n+' min ≈ US$'+(n*rate).toFixed(2)).join('  ·  ');
+    const price=model=>[10,60].map(n=>n+' min ≈ US$'+(n*speechRate(model)).toFixed(2)).join(' · ');
+    $('speechCost').textContent=t('paceVod')+' · '+price(id)+(live?'\nLive · '+price('gemini-transcribe-live-1'):'');
     $('speechRates').href='https://aistudio.google.com/docs/models/'+id+'#pricing';
   }
   function speechOptions(ids,selected) {
@@ -999,6 +1014,10 @@
     $('reviewTools').hidden=!$('speechReview').checked;
     $('reviewState').textContent=t('reviewMissing');
     if ($('speechReview').checked) pollQwenStatus();
+    $('speechPace').value=['paid','free','custom'].includes(settings.speechPace)?settings.speechPace:'auto';
+    $('speechRpm').value=settings.speechRpm || 5;
+    showPace();
+    $('speechLive').checked=settings.speechLive!==false;
     $('transcribeKey').value=settings.transcribeKey || '';
     speechOptions(['gemini-3.5-transcribe','gemini-transcribe-1'],settings.transcribeModel);
     $('speechStatus').textContent='';
@@ -1030,8 +1049,8 @@
     const status=$('speechStatus'), key=$('transcribeKey'), model=$('transcribeModel');
     const clear=async remove=>{
       speechRevision++;
-      await storageSet(remove ? {voiceEngine:'local',transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'} : {voiceEngine:'local'});
-      renderSpeech(await storageGet(['voiceEngine','voiceMode','localReview','speechReview','transcribeKey','transcribeModel']));
+      await storageSet(remove ? {voiceEngine:'local',speechLive:true,speechPace:'auto',speechRpm:5,transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'} : {voiceEngine:'local'});
+      renderSpeech(await storageGet(['voiceEngine','voiceMode','localReview','speechReview','speechLive','speechPace','speechRpm','transcribeKey','transcribeModel']));
       status.textContent=t('statusSaved');
     };
     $('voiceEngine').onchange=async e=>{
@@ -1060,6 +1079,9 @@
     };
     $('transcribeClear').onclick=()=>clear(true);
     key.oninput=()=>{speechRevision++;status.textContent=t('speechPending');};
+    $('speechPace').onchange=()=>{showPace();status.textContent=t('speechPending');};
+    $('speechRpm').oninput=()=>{status.textContent=t('speechPending');};
+    $('speechLive').onchange=()=>{speechRevision++;speechPrice();status.textContent=t('speechPending');};
     model.onchange=()=>{speechRevision++;speechPrice();status.textContent=t('speechPending');};
     $('transcribeDetect').onclick=async()=>{
       const apiKey=key.value.trim(), revision=++speechRevision;
@@ -1078,7 +1100,10 @@
     $('transcribeSave').onclick=async()=>{
       if (!key.value.trim()) {status.textContent=t('errNoGeminiKey');return;}
       speechRevision++;
-      await storageSet({voiceEngine:'gemini',speechReview:$('speechReview').checked,transcribeKey:key.value.trim(),transcribeModel:model.value});
+      const speechPace=$('speechPace').value;
+      if (speechPace==='custom' && !$('speechRpm').reportValidity()) return;
+      const speechRpm=speechPace==='custom'?$('speechRpm').valueAsNumber:5;
+      await storageSet({voiceEngine:'gemini',speechPace,speechRpm,speechLive:$('speechLive').checked,speechReview:$('speechReview').checked,transcribeKey:key.value.trim(),transcribeModel:model.value});
       $('transcribeClear').hidden=false;
       status.textContent=t('statusSaved');
     };
@@ -1153,7 +1178,8 @@
         const minutes=(state.speechUsage?.seconds || 0)/60;
         usage.hidden=!state.active || !state.speechUsage;
         usage.textContent=usage.hidden ? '' : t('speechUsage')+' '+minutes.toFixed(2)+' min ≈ US$'+
-          (minutes*speechRate(state.speechUsage.model)).toFixed(4);
+          (minutes*speechRate(state.speechUsage.model)).toFixed(4)+
+          (state.speechUsage.requests ? ' · '+state.speechUsage.requests+' API' : '');
         info.toggleAttribute('data-live', state.active);
         info.dataset.i18n = state.active ? (state.loading ? 'voiceLoading' : 'voiceRunning')
           : $('voiceFolder').hidden ? 'voiceHint' : 'voiceInstalled';
@@ -1255,8 +1281,9 @@
     fillTargetLanguageSelects();
     writeForm(settings);
     applyI18n();
-    renderSpeech(await storageGet(['voiceEngine','voiceMode','localReview','speechReview','transcribeKey','transcribeModel']));
+    renderSpeech(await storageGet(['voiceEngine','voiceMode','localReview','speechReview','speechLive','speechPace','speechRpm','transcribeKey','transcribeModel']));
     bindSpeech();
+    for (const key of ['mobileScale','mobileRatio']) $(key).addEventListener('input',updateRangeLabels);
     for (const key of ['netflixSecond','netflixScale','netflixRatio']) {
       $(key).addEventListener('input',refreshNetflixControls);
       $(key).addEventListener('change',async () => {

@@ -1105,7 +1105,15 @@
     }
   };
 
+  const voiceConverters=new Map();
   const voice = globalThis.createYtbbiVoice?.({
+    convertSingle(text) {
+      const lang=state.settings.targetLang;
+      if (!/^zh/i.test(lang) || !globalThis.OpenCC) return text;
+      if (!voiceConverters.has(lang)) voiceConverters.set(lang,globalThis.OpenCC.Converter(
+        /CN|Hans/i.test(lang) ? {from:'tw',to:'cn'} : {from:'cn',to:'tw'}));
+      return voiceConverters.get(lang)(text);
+    },
     live: () => true, t, id: getChannelKey, video: () => state.video, player: () => state.playerRoot,
     available: () => !!state.settings.twitchVoice && isTwitchBilingualEnabled() &&
       isSupportedTwitchLivePage() && !!state.video?.isConnected && !!state.playerRoot?.isConnected &&

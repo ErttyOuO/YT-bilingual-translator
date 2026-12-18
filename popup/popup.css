@@ -585,6 +585,10 @@ button:focus-visible, select:focus-visible { outline: 2px solid Highlight; outli
 #voiceManager .voice-links {margin-top:2px}
 #voiceManager[data-needed] #voiceSetup {order:-1;background:#15734e;color:white;border-radius:8px;padding:7px 10px;text-decoration:none}
 
+.mobile-options { padding: 12px; border-radius: 12px; background: color-mix(in srgb, currentColor 5%, transparent); min-width:0; }
+.mobile-options small { display:block; line-height:1.5; opacity:.8; margin:5px 0 10px; }
+.mobile-options .range { margin-top:8px; }
+#mobileRatioRow[hidden] { display:none; }
 .nf-options { margin: 10px 0 12px 28px; font-size: 13px; }
 .nf-row, .nf-language { display: grid; gap: 8px; align-items: center; margin: 8px 0; }
 .nf-row { grid-template-columns: 6.5em minmax(0,1fr) 3em; }
@@ -592,3 +596,10 @@ button:focus-visible, select:focus-visible { outline: 2px solid Highlight; outli
 .nf-row input, .nf-language select { min-width: 0; width: 100%; }
 .nf-row output { text-align: right; font-variant-numeric: tabular-nums; }
 #nfStatus[hidden], #nfSecondary[hidden] { display:none; }
+
+.speech-budget {display:grid;gap:7px;padding:12px;border:1px solid #51b39855;border-radius:12px;background:#51b3980a;min-width:0}
+#speechCloud #speechRpmRow[hidden] {display:none}
+.speech-budget summary {font-weight:600;cursor:pointer;font-size:13px}
+.speech-budget p {font-size:13px;line-height:1.5;margin:7px 0}
+.speech-budget .voice-links {flex-wrap:wrap}
+#speechCost {white-space:pre-line;line-height:1.6}

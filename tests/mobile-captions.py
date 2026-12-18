@@ -17,6 +17,7 @@ def run(browser,read,host,user,tag,baseline=False):
     def check(name,w,h,style='box',long=False):
         if name!="fullscreen": p.set_viewport_size({'width':w,'height':h})
         p.evaluate("""([style,long])=>{
+          test.state.settings.mobileMode="standard";
           test.state.settings.captionStyle=style;
           test.showOverlay({original:long?'When we look at the sky, we can see a bright star above the trees.':'The moon is rising above the mountains.',
             translation:long?'當我們仰望天空，可以看見樹梢上方有一顆明亮的星星。':'月亮正從山巒間升起。'});

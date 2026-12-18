@@ -20,8 +20,9 @@ with sync_playwright() as pw:
     calls.push([url,key,options.body]);
     const models=['gemini-3.5-transcribe-live','gemini-3.5-flash','gemini-transcribe-1','gemini-3.5-flash-lite','gemini-3.5-transcribe'].map(name=>({name:'models/'+name,supportedGenerationMethods:['generateContent']}));
     const part=url.includes('transcribe')?{audioTranscription:window.segment}:{text:'測試'};
-    return new Response(JSON.stringify({models,candidates:[{content:{parts:[part]}}]}),{status:window.code||200});
+    return new Response(JSON.stringify({error:window.mockError,models,candidates:[{content:{parts:[part]}}]}),{status:window.code||200});
   };
+  window.fakeEvent=event;
   window.openPort=async()=>{
     window.responses=[];
     window.port={name:'ytbbi-transcribe',sender:{tab:{id:1,title:'測試明星直播 - YouTube'},frameId:0,url:'https://www.youtube.com/watch?v=fixture'},onMessage:event(),onDisconnect:event(),postMessage:m=>responses.push(m),disconnect:()=>window.stopped=true};
@@ -29,7 +30,7 @@ with sync_playwright() as pw:
     await port.onMessage.fire({model:'gemini-3.5-transcribe',source:'auto',target:'zh-TW'});
   }""")
   p.goto(Path('popup/popup.html').resolve().as_uri(),wait_until='domcontentloaded')
-  for name in ['lang-codes.js','bergamot-engine.js','background.js']:
+  for name in ['lang-codes.js','bergamot-engine.js','live-asr.js','background.js']:
    p.add_script_tag(path=name)
   q=p.locator
   for field in ('netflixEnabled','netflixDual','netflixTranslate'):
@@ -46,6 +47,15 @@ with sync_playwright() as pw:
   q('#netflixEnabled').locator('xpath=../..').screenshot(path='dist/nf-options.png')
   q('#netflixDual').uncheck()
   q('#netflixEnabled').uncheck()
+  q('[data-panel="panel-subtitle"]').click()
+  q('#mobileMode').select_option('single')
+  p.wait_for_function("store.mobileMode==='single'")
+  assert not q('#mobileRatioRow').is_visible()
+  q('#mobileMode').select_option('mini')
+  for key in ['mobileScale','mobileRatio']:
+   q('#'+key).press('Home')
+   p.wait_for_function('key=>store[key]===50',arg=key)
+  q('.mobile-options').screenshot(path='dist/mobile-settings.png')
   q('[data-panel="panel-voice"]').click()
   assert q('#geminiPrimaryModel').input_value()=='gemini-3.5-flash-lite'
   assert q('#geminiFallbackModel').input_value()=='gemini-3.5-flash'
@@ -72,16 +82,44 @@ with sync_playwright() as pw:
   assert q('#reviewTools').is_hidden()
   q('#speechReview').check()
   assert q('#reviewPrepare').is_visible()
+  assert q('#speechPace').input_value()=='auto' and q('#speechRpmRow').is_hidden()
+  q('#speechPace').select_option('free')
+  assert '5' in q('#speechPaceHint').inner_text()
+  q('#speechPace').select_option('custom')
+  q('#speechRpm').fill('120')
+  assert q('#speechRpm').evaluate('e=>e.checkValidity()')
   q('#transcribeKey').fill('test-speech')
+  for invalid in ['121','0','2.5','']:
+   q('#speechRpm').fill(invalid)
+   q('#transcribeSave').click()
+   assert p.evaluate("!store.transcribeKey")
+  q('#speechRpm').fill('8')
+  q('#transcribeSave').click()
+  p.wait_for_function("store.speechRpm===8 && store.speechPace==='custom'")
+  q('#speechPace').select_option('paid')
+  assert q('#speechRpmRow').is_hidden() and '15 RPM' in q('#speechPaceHint').inner_text()
+  q('.speech-budget summary').click()
+  for width in [360,390,460]:
+   p.set_viewport_size({'width':width,'height':900})
+   assert p.evaluate('document.documentElement.scrollWidth')==width
+  q('.speech-budget').evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+  p.wait_for_timeout(250)
+  q('.speech-budget').screenshot(path='dist/pace-paid.png')
+  q('.speech-budget summary').click()
   q('#transcribeDetect').click()
   p.wait_for_function("calls.length===1 && document.querySelector('#speechStatus').textContent.includes('2')")
   assert q('#transcribeModel option').count()==2
   assert q('#transcribeModel').input_value()=='gemini-3.5-transcribe'
+  assert '0.38' in q('#speechCost').inner_text()
+  q('#speechLive').uncheck()
   assert '0.30' in q('#speechCost').inner_text()
   q('#transcribeModel').select_option('gemini-transcribe-1')
   assert '0.19' in q('#speechCost').inner_text()
   q('#transcribeModel').select_option('gemini-3.5-transcribe')
+  assert not q('#speechLive').is_checked()
+  q('#speechLive').check()
   q('#transcribeSave').click()
+  assert p.evaluate("store.speechLive===true && store.speechPace==='paid'")
   assert p.evaluate("store.voiceEngine==='gemini' && store.speechReview && !store.geminiApiKey")
   if len(sys.argv)>1:
    p.set_viewport_size({'width':390,'height':1040})
@@ -126,8 +164,48 @@ with sync_playwright() as pw:
   p.evaluate("store.speechReview=false;openPort()")
   p.evaluate("port.onMessage.fire({seq:9,pcm:'AAAAAA=='})")
   assert p.evaluate("!responses.at(-1).reviewSkipped && responses.at(-1).original===segment.text")
-  p.evaluate("window.code=429;port.onMessage.fire({seq:3,pcm:'AAAAAA=='})")
-  assert p.evaluate("responses.at(-1).error==='quota'")
+  p.evaluate("window.code=429;window.mockError={details:[{violations:[{quotaId:'PerDay'}]}]};port.onMessage.fire({seq:3,pcm:'AAAAAA=='})")
+  assert p.evaluate("responses.at(-1).error==='daily'")
+  p.evaluate("mockError={details:[{retryDelay:'0.2s'}]};window.retrying=port.onMessage.fire({seq:30,timed:true,pcm:'AAAAAA=='});void 0")
+  p.wait_for_function("responses.at(-1).waitMs>0")
+  p.evaluate("window.code=200;retrying")
+  assert p.evaluate("responses.at(-1).seq===30 && responses.at(-2).attempt===2")
+  p.evaluate("""async()=>{
+    window.sockets=[];
+    window.WebSocket=class {
+      constructor(){this.sent=[];sockets.push(this)}
+      close(){this.closed=true}
+      send(s){this.sent.push(JSON.parse(s))}
+      recv(data){this.onmessage({data:JSON.stringify(data)})}
+    };
+    window.code=200;
+    window.out=[];
+    window.livePort={...port,onMessage:fakeEvent(),onDisconnect:fakeEvent(),postMessage:m=>out.push(m)};
+    await browser.runtime.onConnect.fire(livePort);
+    await livePort.onMessage.fire({model:'gemini-transcribe-live-1',source:'zh',target:'zh-TW',playerReview:true});
+    await livePort.onMessage.fire({generation:0,pcm:'AAAAAA=='});
+    window.ws=sockets[0];ws.onopen();ws.recv({setupComplete:{}});
+    ws.recv({serverContent:{interimInputTranscription:{text:'你'}}});
+    ws.recv({serverContent:{inputTranscription:{text:'你好'}}});
+  }""")
+  assert p.evaluate("ws.sent[0].setup.inputAudioTranscription.languageCodes[0]==='zh-CN' && ws.sent[1].realtimeInput.audio.data==='AAAAAA==' && out.at(-1).single && out.at(-1).final && !out.at(-2).final")
+  p.evaluate("""async()=>{
+    await livePort.onMessage.fire({generation:1,reset:true});
+    ws.recv({serverContent:{inputTranscription:{text:'舊訊息'}}});
+    await livePort.onMessage.fire({generation:1,pcm:'AAAAAA=='});
+    await livePort.onDisconnect.fire();
+  }""")
+  assert p.evaluate("ws.closed && sockets[1].closed && out.at(-1).original==='你好'")
+  p.evaluate('''async()=>{
+    window.ab=new AbortController();
+    window.testLive=createLiveASR({key:'fake',signal:ab.signal,emit(){},fail(){throw Error('unexpected')},waiting:n=>window.waited=n});
+    testLive({generation:0,pcm:'AAAA'});
+    sockets.at(-1).recv({error:{code:429,details:[{retryDelay:'0.1s'}]}});
+    testLive({generation:0,pcm:'AAAA'});
+  }''')
+  assert p.evaluate("waited===100 && sockets.length===3 && sockets[2].closed")
+  p.wait_for_timeout(160)
+  assert p.evaluate("testLive({generation:0,pcm:'AAAA'});ab.abort();sockets.length===4 && sockets[3].closed")
   p.add_script_tag(path="voice.js")
   p.add_style_tag(path="caption-style.css")
   p.evaluate("""window.links=[];window.v=document.createElement('video');
@@ -156,7 +234,7 @@ with sync_playwright() as pw:
   q('#transcribeClear').click()
   p.wait_for_function('pendingSignal.aborted')
   p.evaluate("window.fetch=realMock;pending")
-  assert p.evaluate("responses.at(-1).error==='quota'")
+  assert p.evaluate("!responses.some(r=>r.seq===4)")
   assert p.evaluate("stopped && store.voiceEngine==='local' && !store.transcribeKey && store.geminiApiKey==='test-text'")
   assert q('#speechReview').is_checked()
   q('#speechReview').uncheck()

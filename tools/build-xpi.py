@@ -32,7 +32,7 @@ RUNTIME_FILES = [
     'vendor/qwen/qwen-webgpu.wasm',
     'vendor/qwen/LICENSE-WebLLM.txt',
     'vendor/qwen/README.md',
-    'background.js',
+    'live-asr.js', 'background.js',
     # Third-party, unmodified (see vendor/bergamot/README.md).
     'vendor/bergamot/translator-worker.js',
     'vendor/bergamot/bergamot-translator-worker.js',
