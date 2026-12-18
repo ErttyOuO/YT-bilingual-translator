@@ -14,7 +14,7 @@
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
 
-[快速安裝](#安裝) · [雙語字幕](#雙語字幕怎麼看) · [特殊字幕](#特殊字幕實例) · [單字學習](#從字幕學單字) · [翻譯服務](#選擇翻譯服務) · [支援平台](#字幕來源) · [選用 AI 字幕](#windows-ai-安裝) · [致謝](#參考專案與致謝)
+[快速安裝](#安裝) · [雙語字幕](#雙語字幕怎麼看) · [特殊字幕](#特殊字幕實例) · [單字學習](#從字幕學單字) · [翻譯服務](#選擇翻譯服務) · [支援平台](#字幕來源) · [選用 AI 字幕](#windows-ai-安裝) · [遊戲實況測試版](#gamelab-遊戲實況測試版) · [致謝](#參考專案與致謝)
 
 </div>
 
@@ -143,6 +143,14 @@
 [字幕同步、預取與批次設定](docs/USAGE.zh-TW.md) · [常見問題](docs/USAGE.zh-TW.md#常見問題) · [已知限制](docs/USAGE.zh-TW.md#已知限制)
 
 ---
+
+## GameLab 遊戲實況測試版
+
+**想替遊戲精華製作繁中字幕？** GameLab 會比較原音與分離人聲，檢查異常重複字，並可用遊戲詞庫校正「獵首」等同音詞。適用於 Windows 上的本機短片，沿用 Lite Boost。Firefox 播放器維持原有功能。
+
+[下載 GameLab 0.1.0 ZIP](https://github.com/ErttyOuO/YT-bilingual-translator/raw/refs/heads/main/GameLab/GameLab-0.1.0.zip) · [安裝、詞庫與實測結果](GameLab/README.md)
+
+解壓後先執行 **Setup.cmd**，再將影片拖到 **Start.cmd**。額外元件約 141 MB。POE2 範例的 36 個畫面短語中，原版命中 16 個，GameLab 未開詞庫命中 20 個，開啟詞庫後命中 26 個。雙路辨識耗時較長，仍可能漏掉短喊或保留遊戲台詞。
 
 ## Windows AI 安裝
 
