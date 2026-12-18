@@ -5,9 +5,10 @@
   // unavailable videos, live streams, ad breaks or a different watch page.
   window.addEventListener('message', event => {
     const msg=event.data;
-    if (event.source!==window || event.origin!==location.origin || msg?.type!=='YTBBI_RETRY_PLAYBACK' ||
-        location.pathname!=='/watch' || new URL(location.href).searchParams.get('v')!==msg.videoId ||
-        !Number.isFinite(msg.seconds) || msg.seconds<1) return;
+    if (event.source!==window || event.origin!==location.origin || msg?.type!=='YTBBI_RETRY_PLAYBACK') return;
+    const id=location.pathname==='/watch' ? new URL(location.href).searchParams.get('v')
+      : location.pathname.match(/^\/live\/([\w-]{11})\/?$/)?.[1];
+    if (!id || id!==msg.videoId || !Number.isFinite(msg.seconds) || msg.seconds<1) return;
     const p=document.getElementById('movie_player');
     const response=p?.getPlayerResponse?.();
     if (!p || response?.playabilityStatus?.status!=='OK' || response.videoDetails?.videoId!==msg.videoId ||

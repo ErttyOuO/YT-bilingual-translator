@@ -101,6 +101,21 @@
           <small data-i18n="twitchLiveEnabledHelp">有原生 Twitch CC 的直播會自動啟用 CC、隱藏原字幕並顯示雙語字幕；也可從 Twitch 播放器 CC 旁的外掛按鈕快速切換。</small>
         </div>
         <div class="platform-toggle-group">
+          <label class="check"><input id="netflixEnabled" type="checkbox" /> <span data-i18n="nfOn">Netflix 倍速字幕（Beta）</span></label>
+          <small data-i18n="nfHelp">主字幕使用上方的目標語言，優先顯示官方字幕。</small>
+          <label class="check"><input id="netflixDual" type="checkbox" /> <span data-i18n="nfDual">顯示第二語言</span></label>
+          <div class="nf-options">
+            <label class="nf-row"><span data-i18n="nfScale">主字幕大小</span><input type="range" id="netflixScale" min="80" max="140" step="5"><output for="netflixScale"></output></label>
+            <div id="nfSecondary">
+              <label class="nf-language"><span data-i18n="nfSecond">第二語言</span><select id="netflixSecond"></select></label>
+              <label class="nf-row"><span data-i18n="nfRatio">相對字級</span><input type="range" id="netflixRatio" min="35" max="85" step="5"><output for="netflixRatio"></output></label>
+            </div>
+          </div>
+          <label class="check"><input id="netflixTranslate" type="checkbox" /> <span data-i18n="nfTranslate">沒有官方目標語字幕時才翻譯</span></label>
+          <small id="nfHint" data-i18n="nfPrivacy">優先使用 Netflix 官方字幕，無須翻譯。開啟後備翻譯會沿用「翻譯」頁的設定。</small>
+          <small id="nfStatus" role="status" hidden></small>
+        </div>
+        <div class="platform-toggle-group">
           <label class="check"><input id="niconicoEnabled" type="checkbox" /> <span data-i18n="niconicoEnabled">Niconico 日文彈幕翻譯</span></label>
           <small data-i18n="niconicoEnabledHelp">使用雲端翻譯時，需要翻譯的日文留言會傳給所選翻譯服務。</small>
           <fieldset id="niconicoFeeds" class="niconico-feeds" disabled>
@@ -151,6 +166,14 @@
             <button id="voiceRefresh" type="button" data-i18n="modeRefresh"></button>
             <a id="voiceSetup" data-external-link target="_blank" rel="noopener noreferrer" data-i18n="voiceInstaller">Windows AI 安裝程式</a>
             <button type="button" id="voiceFolder" data-i18n="voiceFolder" hidden>開啟安裝資料夾</button>
+          </div>
+        </div>
+        <div class="speech-review">
+          <label class="voice-row"><span data-i18n="reviewLabel"></span><input id="speechReview" type="checkbox" aria-describedby="reviewHint" /></label>
+          <small id="reviewHint" data-i18n="reviewHint"></small>
+          <div id="reviewTools" hidden>
+            <button type="button" id="reviewPrepare" data-i18n="reviewPrepare"></button>
+            <small id="reviewState" role="status"></small>
           </div>
         </div>
         <div id="speechCloud" hidden>

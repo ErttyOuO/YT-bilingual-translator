@@ -666,3 +666,38 @@ button.ytp-button.ytbbi-voice::after { display: none !important; }
   box-decoration-break: clone;
   border-radius: 4px;
 }
+
+/* Mobile Firefox: keep padding inside the player width and shorten the text stack. */
+html .ytbbi-overlay.ytbbi-mobile {
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  line-height: 1.18;
+}
+html .ytbbi-overlay.ytbbi-mobile .ytbbi-card {
+  box-sizing: border-box;
+  vertical-align: bottom;
+  padding: 3px 6px;
+  gap: 1px;
+  border-radius: 6px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html .ytbbi-overlay.ytbbi-mobile :is(.ytbbi-original,.ytbbi-translation,.ytbbi-status) {
+  min-width: 0;
+  line-height: 1.18;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+html .ytbbi-overlay.ytbbi-mobile :is(.ytbbi-original,.ytbbi-translation) {
+  font-size: var(--ytbbi-font-size);
+}
+html .ytbbi-overlay.ytbbi-mobile-dual .ytbbi-original {
+  font-size: max(11px, calc(var(--ytbbi-font-size) * .8));
+}
+html .ytbbi-overlay.ytbbi-mobile .ytbbi-word {
+  max-width: 100%;
+  padding: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

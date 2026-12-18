@@ -76,8 +76,9 @@ browser.runtime.onMessage.addListener((msg,sender)=>{
   if (!['YTBBI_RESUME_SET','YTBBI_RESUME_TAKE'].includes(msg?.type) || !sender.tab ||
       sender.frameId!==0 || !sender.url || !browser.storage.session) return;
   const url=new URL(sender.url);
-  if (!/(^|\.)youtube\.com$/i.test(url.hostname) || url.pathname!=='/watch' ||
-      url.searchParams.get('v')!==msg.id) return;
+  const id=url.pathname==='/watch' ? url.searchParams.get('v')
+    : url.pathname.match(/^\/live\/([\w-]{11})\/?$/)?.[1];
+  if (!/(^|\.)youtube\.com$/i.test(url.hostname) || !id || id!==msg.id) return;
   const key='voiceResume:'+sender.tab.id;
   const store=browser.storage.session;
   if (msg.type==='YTBBI_RESUME_SET') {

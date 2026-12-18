@@ -9,13 +9,15 @@ function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false
   let now=0, tick;
   const messages=[], lines=[], events={}, handlers={};
   const node={connect(){}};
+  const tracks=[Object.assign(new EventTarget(),{kind:'audio',readyState:'live'})];
+  const stream=Object.assign(new EventTarget(),{getAudioTracks:()=>tracks});
   const video={ currentTime:0, currentSrc:'blob:test',
     addEventListener(type,cb){events[type]=cb;},
-    captureStream:()=>({getAudioTracks:()=>[{addEventListener(){}}]}) };
+    captureStream:()=>stream };
   const api={convertSingle,id:()=>1,available:()=>true,video:()=>video, live:()=>live,player:()=>null,
     target:()=> 'zh-TW',showTranslation:()=>true,clear(){},render:m=>lines.push(m.translation)};
   const s={cloud,usage:{seconds:0},phrasePairs,id:1,video,seq:0,events:new AbortController(),port:{postMessage:m=>messages.push(m)},
-    context:{sampleRate:16000,createMediaStreamSource:()=>({connect(){}}),createScriptProcessor:()=>node}};
+    context:{sampleRate:16000,createMediaStreamSource:()=>({connect(){},disconnect(){this.detached=true;}}),createScriptProcessor:()=>node}};
   const window={dispatchEvent(){},addEventListener(type,cb){handlers[type]=cb;}};
   const ctx={window, Event,location:{origin:'https://www.youtube.com'},MediaStream:class{}, btoa,
     OfflineAudioContext:class {async decodeAudioData(){return {duration:samples/16000,getChannelData:()=>new Float32Array(samples).fill(.1)};}},
@@ -23,13 +25,37 @@ function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false
   vm.runInNewContext(source,ctx);
   const voice=ctx.createYtbbiVoice(api);
   voice.bind(s);
-  return {voice,lines,messages,video,events,parts:parts=>s.reply({parts}),
+  return {voice,lines,tracks,stream,s,messages,video,events,parts:parts=>s.reply({parts}),
     feed(ms,level=.1){now+=ms;video.currentTime+=ms/1000;
       node.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(ms*16).fill(level)}});},
     advance(ms){now+=ms;video.currentTime+=ms/1000;tick();},
     answer(text,extra){s.reply({original:text,translation:text,...extra});},
     buffer:()=>handlers.message({source:window,origin:ctx.location.origin,
       data:{type:'YTBBI_BUFFER',url:video.currentSrc,start:10,bytes:new ArrayBuffer(8)}})};
+}
+
+{
+  const {s,tracks,stream,feed}=playback(true);
+  const first=s.source;
+  const next=Object.assign(new EventTarget(),{kind:'audio',readyState:'live',muted:true});
+  tracks.push(next);
+  stream.dispatchEvent(Object.assign(new Event('addtrack'),{track:next}));
+  assert.equal(s.track,tracks[0],'wait until replacement is audible');
+  next.muted=false;
+  next.dispatchEvent(new Event('unmute'));
+  assert.equal(s.track,next,'follow new audio while previous track is still live');
+  assert.equal(first.detached,true);
+  tracks.shift();
+  stream.dispatchEvent(new Event('removetrack'));
+  assert.equal(s.track,next);
+  feed(8300,0);
+  assert.equal(s.retrySilent,true);
+  s.retrySilent=false;
+  feed(9000,0);
+  assert.equal(s.retrySilent,false,'do not loop on silent broadcasts');
+  feed(300);
+  feed(8300,0);
+  assert.equal(s.retrySilent,true,'rearm after sound resumes');
 }
 
 (async()=>{
@@ -142,6 +168,46 @@ function playback(live,convertSingle,phrasePairs=false,samples=64000,cloud=false
   assert.deepEqual(pair.lines,['甲']);
   pair.advance(4000);
   assert.deepEqual(pair.lines,['甲','乙']);
+  for (const cloud of [false,true]) {
+    const review=playback(false,null,!cloud,128000,cloud);
+    const seen=[];
+    review.s.review=async (line,previous,next)=>{seen.push([line,previous.length,next]);return '正確人名';};
+    await review.buffer();
+    if (cloud) {
+      review.answer('原始字幕',{single:true});
+      review.answer('下一句話',{single:true});
+    } else review.parts([{original:'原始字幕',single:true},{original:'下一句話',single:true}]);
+    await new Promise(setImmediate);
+    assert.deepEqual(seen,[['原始字幕',0,'下一句話']]);
+    review.advance(10100);
+    assert.equal(review.lines[0],'正確人名');
+    review.advance(3000);
+    assert.deepEqual(seen[1],['下一句話',1,'']);
+  }
+  for (const seek of [false,true]) {
+    const stale=playback(false,null,true,128000);
+    let finish;
+    stale.s.review=()=>new Promise(resolve=>{finish=resolve;});
+    await stale.buffer();
+    const original={original:'王曉名',single:true};
+    stale.parts([original,{original:'王小明',single:true}]);
+    if (seek) stale.events.seeking();
+    else stale.advance(10100);
+    finish('王小明');
+    await new Promise(setImmediate);
+    assert.equal(original.original,'王曉名','late reviews cannot rewrite visible or invalidated cues');
+  }
+  const realtime=playback(true,null,false,64000,true);
+  const observed=[];
+  realtime.s.review=async (text,previous,next)=>{observed.push([previous.length,next]);return text};
+  for (const index of [0,1,2]) {
+    if (index===2) realtime.events.seeking();
+    realtime.feed(1100);realtime.feed(500,0);
+    realtime.answer('直播文字',{single:true});
+    await Promise.resolve();await Promise.resolve();
+    realtime.advance(1000);
+  }
+  assert.deepEqual(observed,[[0,''],[1,''],[0,'']]);
   const merged=playback(false,null,true,128000);
   await merged.buffer();
   merged.parts([{original:'one two',translation:'甲乙'}]);

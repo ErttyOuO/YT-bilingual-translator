@@ -561,8 +561,12 @@ button:focus-visible, select:focus-visible { outline: 2px solid Highlight; outli
 }
 
 #speechCloud[hidden], #voiceManager[hidden], #transcribeClear[hidden] { display:none; }
+.speech-review .voice-row input {flex-shrink:0}
+#reviewPrepare {background:transparent;color:inherit;border:1px solid #85988880}
+.speech-review small {display:block;margin-top:5px}
+#reviewTools:not([hidden]) {display:grid;gap:3px;margin-top:8px}
 #speechCloud { display:grid; gap:10px; margin-top:10px; }
-#speechCloud label {display:grid;gap:5px;min-width:0}
+#speechCloud label:not(.voice-row) {display:grid;gap:5px;min-width:0}
 .speech-price {padding:10px;border-radius:10px;background:rgba(60,170,130,.10);display:grid;gap:5px;font-size:12px}
 #speechStatus {display:block;margin-top:6px}
 #transcribeClear {margin-top:8px}
@@ -580,3 +584,11 @@ button:focus-visible, select:focus-visible { outline: 2px solid Highlight; outli
 #vocalState {font-weight:600}
 #voiceManager .voice-links {margin-top:2px}
 #voiceManager[data-needed] #voiceSetup {order:-1;background:#15734e;color:white;border-radius:8px;padding:7px 10px;text-decoration:none}
+
+.nf-options { margin: 10px 0 12px 28px; font-size: 13px; }
+.nf-row, .nf-language { display: grid; gap: 8px; align-items: center; margin: 8px 0; }
+.nf-row { grid-template-columns: 6.5em minmax(0,1fr) 3em; }
+.nf-language { grid-template-columns: 6.5em minmax(0,1fr); }
+.nf-row input, .nf-language select { min-width: 0; width: 100%; }
+.nf-row output { text-align: right; font-variant-numeric: tabular-nums; }
+#nfStatus[hidden], #nfSecondary[hidden] { display:none; }

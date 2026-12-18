@@ -63,6 +63,80 @@ const languageName = (code) => {
 const validOutput = (text) => typeof text === 'string' && text.trim() &&
   !/([^\p{L}\p{N}\s])\1{11,}/u.test(text) && !/<\|[^<>]+\|>/.test(text);
 
+// A title can suggest a spelling, never a new sentence. Skip inference
+// unless a short span has a shared anchor and similar Mandarin syllables.
+let readings;
+async function nameCandidate(original,title,previous=[],next="") {
+  if (!readings) {
+    const groups=(await import('./vendor/mandarin/readings.mjs')).default;
+    readings=new Map();
+    for (const [pinyin,chars] of Object.entries(groups)) {
+      const sound=pinyin.replace(/^([zcs])h/,'$1').replace(/ng$/,'n');
+      for (const c of chars) readings.set(c,sound);
+    }
+  }
+  let best=null;
+  // Count distinct utterances, not repeated tokens within a single ASR loop.
+  // A lone conflicting neighbour must not become the canonical spelling.
+  const nearby=[...previous,next].filter(Boolean);
+  const votes=word=>nearby.filter(line=>line.includes(word)).length;
+  const sources=[title,...new Set(nearby)];
+  for (const source of sources) {
+    for (const run of source.match(/\p{Script=Han}{2,}/gu) || []) {
+      for (let j=0;j<=run.length-2;j++) {
+        for (let i=0;i<=original.length-2;i++) {
+          if (original[i]!==run[j]) continue;
+          let edits=0, near=0;
+          for (let n=1;n<Math.min(6,run.length-j,original.length-i);n++) {
+            const a=original[i+n], b=run[j+n];
+            if (a!==b) {
+              const x=readings.get(a), y=readings.get(b);
+              if (!x || !y || ++edits>2) break;
+              if (x!==y && (++near>1 || x.length<3 || y.length<3 || x.slice(0,2)!==y.slice(0,2))) break;
+            }
+            if (!edits || (n>2 && a===b && original[i+n-1]===run[j+n-1])) continue;
+            const from=original.slice(i,i+n+1),to=run.slice(j,j+n+1);
+            if (title.includes(from) || original.includes(to)) continue;
+            const headline=title.includes(to), count=votes(to);
+            if (!headline && (count<2 || count<=votes(from)+1 || near)) continue;
+            if (n===1 && (near || count<2)) continue;
+            const score=(headline?10:0)+edits*2-near+count+Math.min(n,3)*.05;
+            if (!best || score>best.score) best={from,to,score,headline};
+          }
+        }
+      }
+    }
+  }
+  // Preserve official capitalization and spelling of Latin game/technology names.
+  const tokens=text=>text.match(/[A-Za-z][A-Za-z0-9]{3,}/g)||[];
+  for (const from of tokens(original)) {
+    for (const to of new Set(sources.flatMap(tokens))) {
+      if (to===from || to.length!==from.length || title.includes(from) ||
+          !/[A-Z]/.test(to) || from.replace(/\D/g,'')!==to.replace(/\D/g,'')) continue;
+      const diff=[...from].filter((c,i)=>c.toLowerCase()!==to[i].toLowerCase()).length;
+      if (diff>1 || (diff && to.length<5)) continue;
+      const headline=tokens(title).includes(to), count=nearby.filter(line=>tokens(line).includes(to)).length;
+      if (!headline && (count<2 || count<=votes(from)+1)) continue;
+      const score=(headline?10:0)+count;
+      if (!best || score>best.score) best={from,to,score,headline};
+    }
+  }
+  return best;
+}
+
+async function correct({original,title,previous=[],next=""}) {
+  const pair=await nameCandidate(original,title,previous,next);
+  if (!pair) return original;
+  const safe=text=>text.replaceAll('<','＜').replaceAll('>','＞');
+  const context=previous.length || next ? '\n前文：'+previous.slice(-3).map(safe).join('／')+'\n後文：'+safe(next) : '';
+  const messages=[
+    {role:'system',content:'你是字幕校對員。根據標題與上下文，選出符合語境且正確的人名、遊戲名或專有名詞。只回答選中的詞。'},
+    {role:'user',content:'影片標題：'+safe(title)+context+'\n辨識句子：'+safe(original)+'\n應寫為「'+pair.from+'」或「'+pair.to+'」？'}
+  ];
+  const result=await engine.chat.completions.create({messages,temperature:0,max_tokens:10});
+  return result.choices[0]?.message?.content?.trim()===pair.to ? original.replace(pair.from,pair.to) : original;
+}
+
 async function translate({ texts, sourceLang, targetLang }, tokenLimit) {
   const multiple = texts.length > 1;
   const source = languageName(sourceLang);
@@ -96,7 +170,7 @@ async function translate({ texts, sourceLang, targetLang }, tokenLimit) {
 
 self.onmessage = async ({ data: { type, payload } }) => {
   try {
-    const result = type === 'load' ? await load(payload) : await translate(payload);
+    const result = type === 'load' ? await load(payload) : type === 'correct' ? await correct(payload) : await translate(payload);
     postMessage({ ok: true, result });
   } catch (error) {
     const detail = error?.message || String(error);

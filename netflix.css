@@ -1,0 +1,60 @@
+.ytbbi-nf-active :is(.player-timedtext, .player-timedtext-text-container),
+.ytbbi-nf-active video::cue { opacity: 0 !important; color: transparent !important; background: transparent !important; text-shadow: none !important; }
+.ytbbi-nf {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: none;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  text-align: center;
+  line-height: 1.26;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 .045em .1em rgba(0,0,0,.85);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.ytbbi-nf > div {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin: auto;
+}
+.ytbbi-nf:not(.outline) > div:not(:empty) {
+  padding: .16em .56em .21em;
+  border-radius: .38em;
+  background: linear-gradient(180deg,rgba(14,20,29,.76),rgba(5,9,16,.85));
+  box-shadow: inset 0 1px rgba(255,255,255,.1), 0 .1em .45em rgba(0,0,0,.2);
+}
+.ytbbi-nf > div:first-child {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--nf-slot, 0px) + 2px);
+  white-space: normal;
+  font-size: var(--nf-second-size);
+  line-height: 1.22;
+  font-weight: 500;
+  color: #c9e7f3;
+}
+button.ytbbi-nf-switch {
+  position: relative; display: inline-grid; place-items: center;
+  align-self: center; box-sizing: border-box; padding: 0; flex: none; line-height: 0;
+  background: transparent; border: 0; border-radius: 50%; cursor: pointer; color: white;
+}
+.ytbbi-nf-switch svg { width: var(--nf-glyph); height: var(--nf-glyph); fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; transition: transform .14s ease; }
+.ytbbi-nf-switch:hover svg { transform: scale(1.1); }
+.ytbbi-nf-switch:focus-visible { outline: 2px solid white; }
+.ytbbi-nf-switch[aria-pressed="true"]::after {
+  content: ""; position: absolute; top: calc(50% + var(--nf-glyph) * .49); width: calc(var(--nf-glyph) * .48); height: clamp(2px, var(--nf-glyph) * .055, 4px);
+  border-radius: 4px; background: #e50914;
+}
+.ytbbi-nf.outline {
+  paint-order: stroke fill;
+  -webkit-text-stroke: .105em rgba(0,0,0,.9);
+  text-shadow: 0 .05em .12em black, 0 0 .2em black;
+}
+.ytbbi-nf.outline > div:first-child { -webkit-text-stroke-width: .12em; }

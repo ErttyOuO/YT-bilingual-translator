@@ -907,7 +907,107 @@
   const speechLocales = {zh:'zh-CN',en:'en-US',ja:'ja-JP',ko:'ko-KR',es:'es-ES',
     fr:'fr-FR',de:'de-DE',it:'it-IT',pt:'pt-BR',vi:'vi-VN',ar:'ar-EG',
     el:'el-GR',nl:'nl-NL',pl:'pl-PL'};
-  async function cloudSpeech({apiKey,model,source,target}, pcm, signal) {
+  // Only a title or repeated, independent neighbours can supply a spelling.
+  function checkedReview(original,candidate,title,previous=[],next='') {
+    if (typeof candidate!=='string' || candidate===original || candidate.length!==original.length) return original;
+    let a=0,b=original.length;
+    while (original[a]===candidate[a]) a++;
+    while (original[b-1]===candidate[b-1]) b--;
+    const before=original.slice(a,b),after=candidate.slice(a,b);
+    const nearby=[...previous,next].filter(Boolean);
+    const supported=(from,to)=>{
+      if (title.includes(from)) return false;
+      const count=nearby.filter(t=>t.includes(to)).length;
+      return (title.includes(to) && to.length>=3) ||
+        (count>=2 && count>1+nearby.filter(t=>t.includes(from)).length);
+    };
+    if (/^[A-Za-z]+$/.test(before+after)) {
+      const token=original.matchAll(/[A-Za-z][A-Za-z0-9]{3,}/g);
+      for (const {0:from,index} of token) {
+        if (index>a || index+from.length<b) continue;
+        const to=candidate.slice(index,index+from.length);
+        if ([...from].filter((c,i)=>c.toLowerCase()!==to[i].toLowerCase()).length<=1 &&
+            supported(from,to)) return candidate;
+      }
+      return original;
+    }
+    if (b-a>3 || !/^\p{Script=Han}+$/u.test(before+after) ||
+        /[零一二三四五六七八九十百千萬億兩]/.test(before+after)) return original;
+    for (let left=Math.max(0,b-6);left<a;left++) {
+      for (let right=b;right<=Math.min(left+6,candidate.length);right++) {
+        const to=candidate.slice(left,right);
+        if (/^\p{Script=Han}{2,6}$/u.test(to) && supported(original.slice(left,right),to)) return candidate;
+      }
+    }
+    return original;
+  }
+
+  let reviewUsers=0;
+  function openReview(title, signal) {
+    const engine=globalThis.YTBBI_QWEN;
+    title=(title || '').replace(/\s*[-–]\s*(YouTube|Twitch)\s*$/i,'').slice(0,120);
+    let running=false;
+    reviewUsers++;
+    const releaseIdle=()=>{if (!reviewUsers) engine?.releaseCorrection?.();};
+    signal.addEventListener('abort',()=>{reviewUsers--;releaseIdle();},{once:true});
+    // While the browser loads the weights, keep showing Gemini's text.
+    let ready=false;
+    Promise.resolve().then(()=>!signal.aborted && engine.prepare())
+      .then(()=>{ready=!signal.aborted;},()=>{}).finally(releaseIdle);
+    return async (original,previous=[],next="")=>{
+      if (running || !ready) return null;
+      running=true;
+      let expired=false, timer;
+      const work=(async()=>{
+        if (signal.aborted) return null;
+        const release=await acquireProviderSlot('qwen',0,signal);
+        try {
+          if (expired || signal.aborted) return null;
+          const input={original,title};
+          if (previous.length || next) Object.assign(input,{previous,next});
+          return checkedReview(original,await engine.correct(input),title,previous,next);
+        } finally {release();}
+      })().catch(()=>null).finally(()=>{running=false;releaseIdle();});
+      try {
+        return await Promise.race([work,new Promise(resolve=>{
+          timer=setTimeout(()=>{expired=true; resolve(null);},1600);
+        })]);
+      } finally {clearTimeout(timer);}
+    };
+  }
+
+  // Text only. No native credentials, audio or translation provider access.
+  EXT.runtime.onConnect?.addListener(port=>{
+    if (port.name!=='ytbbi-review' || port.sender?.frameId!==0 || !port.sender.tab ||
+        !/^https:\/\/([\w-]+\.)*(youtube\.com|twitch\.tv)\//i.test(port.sender.url || '')) return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    const changed=(changes,area)=>{
+      if (area==='local' && ['voiceEngine','speechReview','localReview'].some(k=>
+          changes[k] && changes[k].oldValue!==changes[k].newValue)) {
+        close();port.disconnect();
+      }
+    };
+    function close(){controller.abort();EXT.storage.onChanged.removeListener(changed);}
+    port.onDisconnect.addListener(close);
+    EXT.storage.onChanged.addListener(changed);
+    const session=storageGet(['voiceEngine','speechReview','localReview']).then(settings=>{
+      const enabled=settings.voiceEngine==='gemini' ? settings.speechReview : settings.localReview;
+      if (signal.aborted || enabled!==true) return null;
+      return openReview(port.sender.tab.title,signal);
+    }).catch(()=>null);
+    port.onMessage.addListener(async ({id,original,previous,next})=>{
+      if (!Number.isSafeInteger(id) || typeof original!=='string' || original.length>100 ||
+          !Array.isArray(previous) || previous.length>6 ||
+          ![...previous,next].every(t=>typeof t==='string' && t.length<=100)) return;
+      const review=await session;
+      if (signal.aborted) return;
+      const result=review ? await review(original,previous,next) : null;
+      if (!signal.aborted) port.postMessage({id,result});
+    });
+  });
+
+  async function cloudSpeech({apiKey,model,source,target,review}, pcm, signal) {
     const audioTranscriptionConfig = { mode:'VERBATIM' };
     if (Object.hasOwn(speechLocales,source)) audioTranscriptionConfig.languageCodes = [speechLocales[source]];
     const data = await callGeminiGenerateContent({apiKey,model,signal,payload:{
@@ -918,17 +1018,25 @@
     if (!candidate || (candidate.finishReason && candidate.finishReason !== 'STOP')) throw Error('transcription');
     const parts = candidate.content?.parts || [];
     const segments = parts.map(p=>p.audioTranscription).filter(Boolean);
-    const original = (segments.length ? segments : parts.filter(p=>!p.thought)).map(p=>p.text || '').join('').trim();
+    let original = (segments.length ? segments : parts.filter(p=>!p.thought)).map(p=>p.text || '').join('').trim();
     if (!original || signal.aborted) return {original:'',translation:''};
     const languages = new Set(segments.map(s=>s.languageCode?.split('-')[0]).filter(Boolean));
     const lang = languages.size > 1 ? 'auto' : [...languages][0] || source;
+    let reviewSkipped=false;
+    if (review && original.length<=100 && (lang==='zh' || lang==='auto') &&
+        /\p{Script=Han}{3}/u.test(original) && !/[ぁ-ヿ가-힣]/u.test(original)) {
+      const corrected=await review(original);
+      signal.throwIfAborted();
+      if (corrected===null) reviewSkipped=true;
+      else original=corrected;
+    }
     const single = /^zh/i.test(target) && (lang==='zh' || (lang==='auto' &&
       /\p{Script=Han}/u.test(original) && !/[\u3040-\u30ff\uac00-\ud7af]/u.test(original)));
-    if (single || lang===target.split('-')[0]) return {original,translation:'',single:true};
+    if (single || lang===target.split('-')[0]) return {original,reviewSkipped,translation:'',single:true};
     try {
       const translation = await translateText({text:original,sourceLang:lang,targetLang:target});
-      return {original,translation,single:false};
-    } catch { return {original,translation:'',single:false,translationFailed:true}; }
+      return {original,reviewSkipped,translation,single:false};
+    } catch { return {original,reviewSkipped,translation:'',single:false,translationFailed:true}; }
   }
 
   EXT.runtime.onConnect?.addListener(port => {
@@ -938,7 +1046,7 @@
     const {signal} = controller;
     let config, busy=false;
     const changed = (changes,area) => {
-      if (area==='local' && ['voiceEngine','transcribeKey','transcribeModel'].some(k=>changes[k] && changes[k].oldValue!==changes[k].newValue)) {
+      if (area==='local' && ['voiceEngine','transcribeKey','transcribeModel','speechReview'].some(k=>changes[k] && changes[k].oldValue!==changes[k].newValue)) {
         controller.abort();
         port.disconnect();
         EXT.storage.onChanged.removeListener(changed);
@@ -954,11 +1062,12 @@
       busy=true;
       try {
         if (!config) {
-          const {voiceEngine,transcribeKey,transcribeModel} = await storageGet(['voiceEngine','transcribeKey','transcribeModel']);
+          const {voiceEngine,transcribeKey,transcribeModel,speechReview} = await storageGet(['voiceEngine','transcribeKey','transcribeModel','speechReview']);
           if (signal.aborted) return;
           if (voiceEngine!=='gemini' || !transcribeKey || !transcriptionModels.has(transcribeModel) ||
               !message.target || message.model!==transcribeModel) throw Error('settings');
-          config={apiKey:transcribeKey,model:transcribeModel,target:message.target,source:message.source};
+          config={apiKey:transcribeKey,model:transcribeModel,target:message.target,source:message.source,
+            review:!message.playerReview && speechReview===true && ['zh','auto'].includes(message.source) ? openReview(port.sender.tab.title,signal) : null};
           port.postMessage({ready:true});
         } else {
           const result = await cloudSpeech(config,message.pcm,signal);

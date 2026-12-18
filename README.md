@@ -9,7 +9,7 @@
 **原文和譯文上下對照，點一下字幕就能查單字、聽發音、收藏例句。**
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-安裝擴充功能-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
-[![原始碼版本](https://img.shields.io/badge/原始碼-v0.69.0-127B65)](docs/releases/v0.69.0.md)
+[![原始碼版本](https://img.shields.io/badge/原始碼-v0.70.7-127B65)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-38536B)](LICENSE)
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
@@ -19,6 +19,8 @@
 </div>
 
 ## 雙語字幕怎麼看
+
+**Android Firefox 與行動版 YouTube**　字幕框會隨播放器寬度調整。雙語顯示時原文略小，譯文較大，長句保留完整文字。旋轉螢幕或切換網頁全螢幕後會重新排版。可在外掛調整字級或關閉原文。這些功能適用於瀏覽器中的 YouTube 網頁，不適用於 YouTube App。
 
 **首次安裝**會自動開啟設定分頁。先選介面語言，再選字幕翻譯語言，按「開始使用」後會在同一分頁顯示離線圖解指南。想再看一次，請從外掛的「一般 → 快速操作 → 圖解入門指南」開啟。
 
@@ -109,7 +111,7 @@
 **平常看有字幕的影片**　使用 Firefox 140 以上的桌面版，從 [Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)。安裝後請依圖解指南開啟 CC 並確認雙語按鈕為綠色。
 
 <details>
-<summary>在 Firefox 暫時載入 v0.69.0 原始碼測試版</summary>
+<summary>在 Firefox 暫時載入 v0.70.7 原始碼測試版</summary>
 
 商店簽署版可能與這份原始碼不同。請下載並解壓縮整個專案。
 
@@ -146,6 +148,18 @@
 
 使用 Gemini 翻譯時，預設主要模型為 [3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)，備援 ID 為 [3.5 Flash](https://aistudio.google.com/docs/models/gemini-3.5-flash)。Google 已將後者轉送至 3.6 Flash。已有的模型選擇會保留，預設翻譯服務仍免金鑰。
 
+## Netflix 倍速字幕（Beta）
+
+v0.70.7 原始碼測試功能，預設關閉。已在 Firefox 測試影片與模擬字幕軌上驗證，Netflix 會員影片尚待驗證。
+
+1. 在外掛基本設定選擇目標語言，勾選 **Netflix 倍速字幕**，重新整理播放頁。
+2. 只想看繁中時，目標選繁體中文即可。需要雙語時，勾選 **顯示第二語言**，選擇本集提供的語言，或選「自動」沿用播放器偏好。外掛優先採用可讀的官方目標語字幕，兩軌各按自身時間軸顯示。
+3. 若找不到目標語軌，預設維持原播放器。勾選「沒有官方目標語字幕時才翻譯」會沿用翻譯頁的設定，選免費來源即可使用免費翻譯。若已有目標語軌但檔案讀取失敗，保留原字幕。
+
+例如看英中雙語，將目標設成繁體中文，第二語言選英文，確認設定頁顯示「官方雙語字幕」。主字幕大小依播放器寬度調整，可在 Netflix 區塊調成 80%～140%。上方第二語言預設為主字幕的 50%，可調成 35%～85%，小視窗保留 11 px 下限。播放器右下角的雙行圖示可切換第二語言，紅線代表開啟，與外掛設定同步。中文主字幕會合併句內換行，寬度不足時自動折行，保留以破折號區分的對話。兩軌分開定位，主字幕先結束時保留上方字幕的位置。指定語言缺軌時只顯示主字幕。若顯示「目前由 Netflix 顯示字幕」，代表外掛尚未接管。首次開啟請重新整理播放頁，讓播放器一併請求 WebVTT 文字格式。
+
+超過 1.5 倍速時，短句可利用後方空白延長至約半秒，下一句優先。外掛依影片播放時間逐畫格確認字幕，不改動播放速度或音訊。只處理可讀的文字時間軸，不支援圖片或加密字幕。若影片本身時間碼錯誤或瀏覽器卡頓超過整句長度，仍可能錯位或漏句。
+
 ## Gemini 雲端轉錄
 
 影片沒有 CC、只有音樂標記或原字幕聽錯時，可以手動重新辨識。**本機 Windows AI 仍是預設**。雲端模式免安裝 Windows 元件。
@@ -161,6 +175,16 @@
 | [Gemini Transcribe 1](https://aistudio.google.com/docs/models/gemini-transcribe-1#pricing) | US$0.0032 | US$0.032 | US$0.19 |
 
 免費層有配額限制，內容可能用於改善產品。付費按實際輸入及輸出 token 計算，預讀、跳轉與重播可能增加送出量。以上不含翻譯，並非帳單。直播也採分段請求，未使用 Live API。
+
+### 本機 AI 語意校正（中文 Beta）
+
+在 **AI 字幕** 選擇 **本機 Windows AI（Lite／Lite Boost）** 或 **Google · Gemini Transcribe**，開啟「本機 AI 語意校正」，再按 **準備本機 Qwen 模型**。兩個引擎各自記住開關，預設關閉。本機設定會自動儲存，Gemini 需按下方儲存。下次開始辨識時套用。
+
+- **使用條件**　輸入語言選中文或自動偵測，目標選中文。Qwen 在 Firefox 內執行，需 WebGPU 與 FP16。首次下載約 0.88 GB，與外掛本機翻譯共用，另計於 Windows AI 容量之外。可在「進階」移除共用模型。
+- **字幕上下文**　錄播會參考分頁標題、最多六段先前字幕及已預讀的下一段。直播只用標題與前文，不等下一句。跳轉、廣告、切換音軌或停止辨識會重置上下文。無須自訂詞庫。
+- **限制**　只對近音或拼寫相近的專名提出替換。鄰近字幕必須有重複證據，Qwen 也必須選中候選詞。可能誤改，或在每次都聽錯時無法還原。模型未就緒、逾時或字幕已顯示時保留原文。啟用會增加 GPU 使用量與延遲。
+
+本機引擎的音訊與校正文字留在裝置。Gemini 仍會收到經你確認的音訊。校正不會增加轉錄請求。
 
 ## AI 字幕 Beta
 
@@ -285,6 +309,8 @@
 
 人聲分離使用 [UVR-MDX-NET Voc FT](https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models) 與 [ONNX Runtime DirectML](https://github.com/microsoft/onnxruntime)。由安裝程式按需下載並核對 SHA-256，模型權重未隨外掛或安裝程式散布。
 
+中文專名比對使用 [pypinyin 0.55.0](https://github.com/mozillazg/python-pinyin) 的單字讀音資料，已附 [MIT 授權](vendor/mandarin/LICENSE.txt)。
+
 ### 功能設計參考
 
 **本機語音字幕**的設計參考 [ek0519 的 Transcribe 2.0](https://github.com/ek0519/Transcribe-2.0)。我們沿用語音辨識接續翻譯的流程與模型選擇，在 Firefox 擷取影片音訊，透過 Windows 本機服務執行推論。這部分由本專案自行實作。
@@ -319,7 +345,7 @@
 
 ## 開發與測試
 
-[本版測試紀錄](docs/releases/v0.69.0.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
+[遊戲與歌曲測試紀錄](docs/releases/v0.69.0.md) · [更新紀錄](CHANGELOG.md) · [Twitch 修正](CHANGELOG.md#v06214---2026-12-12)
 
 ```bash
 node tests/translation-regression.cjs

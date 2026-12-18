@@ -8,6 +8,8 @@
   const openGuide = lang => location.replace(EXT.runtime.getURL('guide/index.html') + '?lang=' + encodeURIComponent(lang));
   const DEFAULT_SETTINGS = {
     enabled: true,
+    netflixSecond:'auto', netflixScale:100, netflixRatio:50,
+    netflixEnabled: false, netflixDual: false, netflixTranslate: false,
     twitchEnabled: true,
     youtubeEnabled: true, youtubeVoice: false, twitchVoice: false,
     niconicoEnabled: false,
@@ -117,7 +119,7 @@
     renderFreeEndpoints();
   };
 
-  const PLATFORM_SETTINGS = ['youtubeVoice', 'twitchVoice', 'youtubeEnabled', 'twitchEnabled', 'niconicoEnabled', 'niconicoJapaneseEnabled', 'niconicoChineseEnabled'];
+  const PLATFORM_SETTINGS = ['netflixEnabled', 'netflixDual', 'netflixTranslate', 'youtubeVoice', 'twitchVoice', 'youtubeEnabled', 'twitchEnabled', 'niconicoEnabled', 'niconicoJapaneseEnabled', 'niconicoChineseEnabled'];
   const fields = [
     'enabled',
     ...PLATFORM_SETTINGS,
@@ -320,12 +322,16 @@
 
   const renderQwenStatus = (state) => {
     const busy = ['checking', 'downloading', 'loading'].includes(state.phase);
+    $('reviewPrepare').disabled = busy;
+    $('reviewPrepare').hidden = !!state.cached && !state.error;
     $('qwenPrepare').disabled = busy;
     $('qwenClear').disabled = busy;
     const percent = state.total ? Math.floor(100 * state.received / state.total) + '%' : '';
     const key = {
       checking: 'qwenLoading', downloading: 'qwenDownloading', loading: 'qwenLoading', ready: 'qwenReady'
     }[state.phase] || (state.cached ? 'qwenCached' : 'qwenIdle');
+    $('reviewState').textContent = state.error ? explainError(state.error) :
+      busy ? t(key,{percent}) : t(state.cached ? 'reviewReady' : 'reviewMissing');
     $('qwenStatus').textContent = state.error ? explainError(state.error) : t(key, { percent });
   };
 
@@ -340,7 +346,7 @@
     if (qwenPollTimer) return;
     pollQwenStatus();
     qwenPollTimer = setInterval(() => {
-      if ($('translationProvider').value === 'qwen') pollQwenStatus();
+      if ($('translationProvider').value === 'qwen' || $('speechReview').checked) pollQwenStatus();
       else {
         clearInterval(qwenPollTimer);
         qwenPollTimer = 0;
@@ -662,6 +668,8 @@
 
   const writeForm = (settings) => {
     $('enabled').checked = !!settings.enabled;
+    for (const key of ['netflixScale','netflixRatio']) $(key).value = settings[key] ?? DEFAULT_SETTINGS[key];
+    renderSecond(settings.netflixSecond || 'auto');
     PLATFORM_SETTINGS.forEach((field) => writePlatformSetting(field, settings[field]));
     if ($('uiLanguage')) $('uiLanguage').value = settings.uiLanguage || 'zh-TW';
     // Providers removed in later versions fall back to the key-free mode.
@@ -711,6 +719,45 @@
     updateRangeLabels();
   };
 
+  let availableTracks = [];
+  function renderSecond(current = $('netflixSecond').value) {
+    const select = $('netflixSecond');
+    const choices = availableTracks.length ? availableTracks : TARGET_LANGUAGES.map(t => t.code);
+    const names = new Intl.DisplayNames([currentLang()],{type:'language'});
+    const options = [new Option(t('nfAuto'),'auto')];
+    for (const code of new Set([...choices,current])) {
+      if (!code || code === 'auto') continue;
+      let label;
+      try { label = names.of(code); } catch { continue; }
+      options.push(new Option(label,code));
+    }
+    select.replaceChildren(...options);
+    select.value = current;
+  }
+  function refreshNetflixControls() {
+    $('nfSecondary').hidden = !$('netflixDual').checked;
+    for (const id of ['netflixScale','netflixRatio']) $(id).nextElementSibling.value = $(id).value+'%';
+  }
+  async function netflixStatus() {
+    refreshNetflixControls();
+    const free = ['auto-free','google-dict','mymemory'].includes($('translationProvider').value);
+    $('nfHint').textContent = t(free && $('netflixTranslate').checked ? 'nfFree' : 'nfPrivacy');
+    const label = $('nfStatus');
+    if (!$('netflixEnabled').checked || !$('enabled').checked) { label.hidden = true; return; }
+    try {
+      const [tab] = await EXT.tabs.query({active:true,currentWindow:true});
+      if (!tab?.url?.startsWith('https://www.netflix.com/watch/')) { label.hidden = true; return; }
+      const info = await EXT.tabs.sendMessage(tab.id,{type:'YTBBI_NETFLIX_STATUS'}).catch(() => null);
+      if (info?.languages && JSON.stringify(info.languages)!==JSON.stringify(availableTracks)) {
+        availableTracks = info.languages;
+        renderSecond();
+      }
+      const langs = [info?.state === 'nfBoth' && info.source, info?.target].filter(Boolean);
+      label.textContent = [t(info?.state || 'nfNative'),langs.join(' + ')].filter(Boolean).join(' · ');
+      label.hidden = false;
+    } catch { label.hidden = true; }
+  }
+
   const notifyActiveSupportedTab = async () => {
     try {
       const tabs = await callMaybePromise(EXT.tabs.query, EXT.tabs, { active: true, currentWindow: true });
@@ -742,7 +789,7 @@
   };
 
   const reset = async () => {
-    await storageSet({...DEFAULT_SETTINGS,voiceEngine:'local',voiceMode:'normal',transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'});
+    await storageSet({...DEFAULT_SETTINGS,voiceEngine:'local',voiceMode:'normal',localReview:false,speechReview:false,transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'});
     renderSpeech({});
     writeForm(DEFAULT_SETTINGS);
     applyI18n();
@@ -948,6 +995,10 @@
     $('speechCloud').hidden=$('voiceEngine').value==='local';
     $('voiceManager').hidden=!$('speechCloud').hidden;
     $('transcribeClear').hidden=!settings.transcribeKey;
+    $('speechReview').checked=(settings.voiceEngine==='gemini' ? settings.speechReview : settings.localReview)===true;
+    $('reviewTools').hidden=!$('speechReview').checked;
+    $('reviewState').textContent=t('reviewMissing');
+    if ($('speechReview').checked) pollQwenStatus();
     $('transcribeKey').value=settings.transcribeKey || '';
     speechOptions(['gemini-3.5-transcribe','gemini-transcribe-1'],settings.transcribeModel);
     $('speechStatus').textContent='';
@@ -980,14 +1031,32 @@
     const clear=async remove=>{
       speechRevision++;
       await storageSet(remove ? {voiceEngine:'local',transcribeKey:'',transcribeModel:'gemini-3.5-transcribe'} : {voiceEngine:'local'});
-      renderSpeech(await storageGet(['voiceEngine','voiceMode','transcribeKey','transcribeModel']));
+      renderSpeech(await storageGet(['voiceEngine','voiceMode','localReview','speechReview','transcribeKey','transcribeModel']));
       status.textContent=t('statusSaved');
     };
     $('voiceEngine').onchange=async e=>{
       if (e.target.value==='local') return clear(false);
       $('speechCloud').hidden=false;
       $('voiceManager').hidden=true;
+      const stored=await storageGet(['speechReview']);
+      if ($('voiceEngine').value!=='gemini') return;
+      $('speechReview').checked=stored.speechReview===true;
+      $('reviewTools').hidden=!$('speechReview').checked;
+      if ($('speechReview').checked) pollQwenStatus();
       status.textContent=t('speechPending');
+    };
+    $('speechReview').onchange=async()=>{
+      $('reviewTools').hidden=!$('speechReview').checked;
+      if ($('speechReview').checked) pollQwenStatus();
+      if ($('voiceEngine').value==='local') {
+        await storageSet({localReview:$('speechReview').checked});
+        status.textContent=t('modeNext');
+      } else status.textContent=t('speechPending');
+    };
+    $('reviewPrepare').onclick=()=>{
+      $('reviewPrepare').disabled=true;
+      runQwenAction('YTBBI_QWEN_PREPARE').finally(pollQwenStatus);
+      startQwenStatusPolling();
     };
     $('transcribeClear').onclick=()=>clear(true);
     key.oninput=()=>{speechRevision++;status.textContent=t('speechPending');};
@@ -1009,7 +1078,7 @@
     $('transcribeSave').onclick=async()=>{
       if (!key.value.trim()) {status.textContent=t('errNoGeminiKey');return;}
       speechRevision++;
-      await storageSet({voiceEngine:'gemini',transcribeKey:key.value.trim(),transcribeModel:model.value});
+      await storageSet({voiceEngine:'gemini',speechReview:$('speechReview').checked,transcribeKey:key.value.trim(),transcribeModel:model.value});
       $('transcribeClear').hidden=false;
       status.textContent=t('statusSaved');
     };
@@ -1069,7 +1138,7 @@
     const button = $('voiceToggle');
     try {
       const [tab] = await EXT.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id || !/^https:\/\/([\w-]+\.)*(?:youtube\.com\/watch\?|twitch\.tv\/[^/?#]+(?:[/?#]|$))/.test(tab.url || '')) return;
+      if (!tab?.id || !/^https:\/\/([\w-]+\.)*(?:youtube\.com\/(?:watch\?|live\/[\w-]{11}(?:[/?#]|$))|twitch\.tv\/[^/?#]+(?:[/?#]|$))/.test(tab.url || '')) return;
       const status = await EXT.tabs.sendMessage(tab.id, { type: 'YTBBI_VOICE_STATUS' });
       if (epoch !== voiceEpoch || !status?.available) return;
       const render = active => {
@@ -1186,8 +1255,19 @@
     fillTargetLanguageSelects();
     writeForm(settings);
     applyI18n();
-    renderSpeech(await storageGet(['voiceEngine','voiceMode','transcribeKey','transcribeModel']));
+    renderSpeech(await storageGet(['voiceEngine','voiceMode','localReview','speechReview','transcribeKey','transcribeModel']));
     bindSpeech();
+    for (const key of ['netflixSecond','netflixScale','netflixRatio']) {
+      $(key).addEventListener('input',refreshNetflixControls);
+      $(key).addEventListener('change',async () => {
+        try { await storageSet({[key]:key==='netflixSecond' ? $(key).value : Number($(key).value)}); }
+        catch { setStatus(t('unknownError')); }
+      });
+    }
+    $('uiLanguage').addEventListener('change',()=>renderSecond());
+    netflixStatus();
+    if (!setupPage) setInterval(netflixStatus,1500);
+    document.addEventListener('change',netflixStatus);
     $('voiceWelcome').href = globalThis.YTBBI_VOICE_SETUP;
     showOnboardingIfNeeded(settings);
 
@@ -1264,6 +1344,7 @@
         setTimeout(bindVoiceQuickAction, 200);
       for (const field of PLATFORM_SETTINGS) {
         if (changes[field]) writePlatformSetting(field, changes[field].newValue);
+        if (field === "netflixDual" && changes[field]) refreshNetflixControls();
       }
     });
 

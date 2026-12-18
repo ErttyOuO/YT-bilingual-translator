@@ -23,6 +23,7 @@ ctx.window={MediaSource:ctx.MediaSource,SourceBuffer:ctx.SourceBuffer,
   postMessage:data=>receive({data,source:ctx.window,origin:ctx.location.origin})};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('voice-buffer.js','utf8'),ctx);
+vm.runInContext(src.slice(src.indexOf('const livePathId ='),src.indexOf('const isEmbedPage =')),ctx);
 vm.runInContext(src.slice(begin,end),ctx);
 const sample=(s,extra={})=>ctx.recoverVoicePlayback(s,{duration:1000,currentTime:42,readyState:4,playbackRate:1,...extra});
 for(const skip of ['paused','seeking','ended','stale','ad','wrong','unavailable']){
@@ -63,3 +64,13 @@ for (const mode of ['steady','stalled','seek','brief','paused']) {
   if(mode==='steady')assert.equal(played[1].startSeconds,70);
 }
 console.log('PASS retry re-armed only by sustained playback');
+
+for (const [path,expected] of [['/live/4tUSxgLhF5U?t=894',1],['/live/invalid',0],['/live/4tUSxgLhF5U/extra',0],['/live/aaaaaaaaaaa?v=4tUSxgLhF5U',0]]) {
+  ctx.location=new URL('https://www.youtube.com'+path);
+  id='4tUSxgLhF5U'; now=0; error=''; played=[];
+  const session={id};
+  sample(session);
+  error='Failed'; sample(session);
+  assert.equal(played.length,expected,path);
+}
+console.log('PASS live replay URLs and mismatched video rejection');

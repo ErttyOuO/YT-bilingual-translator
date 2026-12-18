@@ -18,6 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 RUNTIME_FILES = [
     'manifest.json',
+    'vendor/mandarin/readings.mjs', 'vendor/mandarin/LICENSE.txt',
     'lang-codes.js',
     'vendor/opencc/full.js',
     'vendor/opencc/LICENSE',
@@ -47,6 +48,7 @@ RUNTIME_FILES = [
     'niconico-content.css',
     'niconico-page-bridge.js',
     'i18n.js',
+    'netflix-page.js', 'netflix.js', 'netflix.css',
     'twitch-content.js',
     'twitch-content.css',
     'popup/popup.html',

@@ -313,9 +313,10 @@
   const sendMessage = (message) => callMaybePromise(EXT.runtime.sendMessage, EXT.runtime, message);
 
   const isShortsPage = () => /^\/shorts(?:\/|$)/.test(location.pathname);
+  const livePathId = () => location.pathname.match(/^\/live\/([\w-]{11})\/?$/)?.[1];
   const isWatchPage = () => {
     try {
-      return location.pathname === '/watch' && new URL(location.href).searchParams.has('v');
+      return !!livePathId() || (location.pathname === '/watch' && new URL(location.href).searchParams.has('v'));
     } catch (_error) {
       return false;
     }
@@ -483,7 +484,7 @@
   // currentTime on some transient failures, before the error panel appears.
   function recoverVoicePlayback(session, video) {
     const player = findPlayer();
-    if (!player || location.pathname !== '/watch' || player.classList.contains('ad-showing') ||
+    if (!player || !isWatchPage() || player.classList.contains('ad-showing') ||
         player.classList.contains('ytp-live') || state.pagePlayerResponse?.videoDetails?.isLive) {
       session.resume = null;
       return;
@@ -1374,6 +1375,7 @@
   const getVideoId = () => {
     if (!isSupportedVideoPage()) return '';
     try {
+      if (livePathId()) return livePathId();
       const shortsMatch = location.pathname.match(/^\/shorts\/([^/?#]+)/);
       if (shortsMatch?.[1]) return decodeURIComponent(shortsMatch[1]);
       const url = new URL(location.href);
@@ -1585,6 +1587,24 @@
     });
   };
 
+  const mobilePlayer = /Android/i.test(globalThis.navigator?.userAgent) || globalThis.location?.hostname === 'm.youtube.com';
+  function fitMobileCaption(overlay, rect) {
+    if (!mobilePlayer) return;
+    overlay.classList.add('ytbbi-mobile');
+    // Use the player, not the page width (portrait embeds, Shorts and rotation).
+    const normal = Math.min(18, Math.max(14, rect.width * .022));
+    const scale = state.settings.fontSize / DEFAULT_SETTINGS.fontSize;
+    const size = Math.max(12, Math.round(normal * scale));
+    overlay.style.setProperty('--ytbbi-font-size', size + 'px');
+    const dual = !!(state.settings.showOriginal && state.settings.showTranslation &&
+      state.originalEl?.textContent && state.translationEl?.textContent);
+    overlay.classList.toggle('ytbbi-mobile-dual', dual);
+    // Long cues keep every word and can use a slightly tighter layout.
+    if (size > 12 && overlay.offsetHeight > rect.height * .27) {
+      overlay.style.setProperty('--ytbbi-font-size', Math.max(12,size-2) + 'px');
+    }
+  }
+
   const applyOverlayPositionForCurrentVideo = () => {
     const overlay = state.overlay;
     const player = findPlayer();
@@ -1595,6 +1615,7 @@
     if (playerRect.width <= 1 || playerRect.height <= 1) return;
     overlay.style.setProperty('--ytbbi-overlay-max-width', `${getOverlayMaxWidthPx(playerRect)}px`);
 
+    fitMobileCaption(overlay, playerRect);
     const overlaySize = getOverlayRectSize();
     const pos = readOverlayPositionForCurrentVideo();
 

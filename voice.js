@@ -86,8 +86,9 @@ globalThis.createYtbbiVoice = api => {
     const dialog=document.createElement('dialog');
     picker={id,dialog};
     const previous=await savedSource();
-    const speech=await storage?.get(['voiceEngine','transcribeModel','voiceMode']).catch(()=>({}));
+    const speech=await storage?.get(['voiceEngine','transcribeModel','voiceMode','speechReview','localReview']).catch(()=>({}));
     const model=speech?.voiceEngine==='gemini' ? speech.transcribeModel : '';
+    const review=!!(model ? speech?.speechReview : speech?.localReview);
     const mode=!model && ['adaptive','game','song'].includes(speech?.voiceMode) ? speech.voiceMode:'normal';
     if (picker?.dialog!==dialog) return;
     if (!api.available() || id!==api.id() || session) return closePicker();
@@ -117,6 +118,11 @@ globalThis.createYtbbiVoice = api => {
       note.textContent=api.t('mode'+mode[0].toUpperCase()+mode.slice(1));
       dialog.append(note);
     }
+    if (review && (model || /^zh/i.test(api.target()))) {
+      const note=document.createElement('small');
+      note.textContent=label('ReviewOn');
+      dialog.append(note);
+    }
     dialog.append(actions);
     for(const type of ['click','keydown','keyup','pointerdown']) dialog.addEventListener(type,e=>e.stopPropagation());
     dialog.oncancel=cancel.onclick=closePicker;
@@ -127,7 +133,7 @@ globalThis.createYtbbiVoice = api => {
       if (!Object.hasOwn(sources,code) || session || !api.available() || api.id()!==id) return;
       lastSource=code;
       storage?.set({voiceInputLanguage:code})?.catch(()=>{});
-      start(code,model,mode);
+      start(code,model,mode,review);
     };
     (document.fullscreenElement || document.body).append(dialog);
     dialog.showModal();
@@ -221,6 +227,7 @@ globalThis.createYtbbiVoice = api => {
     clearInterval(s.keepAlive);
     clearInterval(s.watch);
     release(s);
+    s.reviewPort?.disconnect();
     s.port?.disconnect();
     s.context?.close().catch(() => {});
     notice?.remove();
@@ -240,7 +247,7 @@ globalThis.createYtbbiVoice = api => {
     s.source?.disconnect();
     if (s.node) { s.node.onaudioprocess=null; s.node.disconnect(); }
     s.stream?.getTracks().forEach(track=>track.stop());
-    s.source=s.stream=s.node=s.reply=null;
+    s.track=s.source=s.stream=s.node=s.reply=null;
     ++s.seq;
   }
 
@@ -257,9 +264,13 @@ globalThis.createYtbbiVoice = api => {
       s.panel.remove();
       s.panel=null;
     }
-    // Firefox may keep a live MediaStreamTrack around after a Twitch ad,
-    // while all its samples remain exactly zero. Retry once per outage.
-    if (s.retrySilent || s.video!==video || s.stream && !s.stream.getAudioTracks().some(t=>t.readyState==='live')) {
+    // A live track can remain in the stream after Firefox stops delivering callbacks.
+    if (s.node && api.live() && video && !video.paused && !video.seeking && !api.ad?.()) {
+      if (s.context.state==='suspended') s.context.resume().catch(()=>{});
+      if (performance.now()-s.lastAudio>4500 && video.currentTime>s.audioAt+2) s.retrySilent=true;
+    }
+    if (s.retrySilent || s.video!==video || s.stream &&
+        (!s.track || s.track.readyState==='ended' || !s.stream.getAudioTracks().includes(s.track))) {
       s.retrySilent=false;
       release(s);
       api.clear();
@@ -317,7 +328,7 @@ globalThis.createYtbbiVoice = api => {
     return session === s && s.id === api.id() && s.video === api.video() && api.available();
   }
 
-  async function start(source,model='',mode='normal') {
+  async function start(source,model='',mode='normal',review=false) {
     const video = api.video();
     if (!video || !api.id()) return announce('Audio');
     const s = session = { video, inputLanguage:source, id: api.id(), events: new AbortController(), seq: 0 };
@@ -335,6 +346,24 @@ globalThis.createYtbbiVoice = api => {
       }
       s.cloud=!!model;
       s.mode=mode;
+      if (review && (source==='zh' || source==='auto') && /^zh/i.test(api.target())) {
+        const port=s.reviewPort=browser.runtime.connect({name:'ytbbi-review'});
+        const pending=new Map();
+        let count=0;
+        s.review=(original,previous,next)=>new Promise(resolve=>{
+          const id=++count;
+          const timer=setTimeout(()=>finish(null),1750);
+          function finish(value){clearTimeout(timer);pending.delete(id);resolve(value);}
+          pending.set(id,finish);
+          try {port.postMessage({id,original,previous,next});}
+          catch {finish(null);}
+        });
+        port.onMessage.addListener(({id,result})=>pending.get(id)?.(result));
+        port.onDisconnect.addListener(()=>{
+          for (const finish of pending.values()) finish(null);
+          s.reviewPort=s.review=null;
+        });
+      }
       if (model) s.usage={model,seconds:0};
       s.port = browser.runtime.connect({ name: model ? 'ytbbi-transcribe' : 'ytbbi-voice' });
       // A cold start or a long pause can exceed the event page idle timeout.
@@ -349,10 +378,11 @@ globalThis.createYtbbiVoice = api => {
         if (msg.seq!=null && msg.seq!==s.seq) return;
         if (!s.cloud && (msg.error==='vocals' || (msg.ready && mode!=='normal' && msg.mode!==mode))) return stop('Vocals');
         if (msg.error && s.cloud) return stop(msg.error==='quota'?'CloudQuota':'CloudError');
+        if (msg.reviewSkipped && !s.reviewWarned) {s.reviewWarned=true;announce('ReviewSkipped');}
         if (msg.translationFailed && !s.warned) { s.warned=true; announce('CloudTranslation'); }
         if (msg.error) return stop(msg.error === 'language' ? 'Language' : 'Failed');
         if (msg.connected) {
-          s.port.postMessage({ target: api.target(), source, ...(model ? {model} : {mode}) });
+          s.port.postMessage({ target: api.target(), source, ...(model ? {model,playerReview:!!s.review} : {mode}) });
         } else if (msg.ready) {
           clearTimeout(s.timer);
           s.phrasePairs=msg.phrasePairs===true;
@@ -390,22 +420,77 @@ globalThis.createYtbbiVoice = api => {
     // Keep the player's own tracks untouched. Only release captured video copies.
     const audioOnly=track=>{ if (track.kind==='video') track.stop(); };
     stream.getVideoTracks?.().forEach(audioOnly);
-    stream.addEventListener?.('addtrack',e=>audioOnly(e.track),{signal:s.events.signal});
-    for (const track of stream.getAudioTracks()) {
-      track.addEventListener('ended', () => { if (session === s) check(); }, { signal:s.events.signal });
+    // A MediaStream constructed from getAudioTracks() is only a snapshot.
+    // Follow Twitch's replacement audio track even when the old one stays live.
+    const options = {signal:s.events.signal};
+    const observed = new WeakSet();
+    function route(preferred) {
+      if (s.stream!==stream || session!==s || options.signal.aborted) return;
+      const tracks=stream.getAudioTracks().filter(t=>t.readyState!=='ended');
+      for (const t of tracks) {
+        if (observed.has(t)) continue;
+        observed.add(t);
+        t.addEventListener('ended',()=>route(),options);
+        t.addEventListener('mute',()=>route(),options);
+        t.addEventListener('unmute',()=>route(t),options);
+      }
+      const audible=t=>tracks.includes(t) && !t.muted && t.enabled!==false;
+      const next=audible(preferred) ? preferred : audible(s.track) ? s.track :
+        tracks.find(audible) || tracks[0];
+      if (!next || next===s.track) return;
+      const source=context.createMediaStreamSource(new MediaStream([next]));
+      source.connect(node);
+      s.source?.disconnect();
+      if (s.track) {
+        if (api.live()) invalidate();
+        else reset();
+        s.silenceRetried=false;
+      }
+      s.source=source;
+      s.track=next;
+      zeroSamples=0;
+      s.lastAudio=performance.now();
+      s.audioAt=video.currentTime;
     }
-    if (!stream.getAudioTracks().length) throw Error('Missing audio track');
-    const source = s.source = context.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
     // Firefox content scripts cannot rely on the page allowing an AudioWorklet module.
     const node = s.node = context.createScriptProcessor(4096, 1, 1);
-    source.connect(node);
     node.connect(context.destination); // silent output, original playback stays intact
-    const options = {signal:s.events.signal};
     const ad = () => api.ad?.() || api.player()?.classList.contains('ad-showing');
     // YouTube may append several minutes ahead. Retain bounded PCM
     // (~18 MiB maximum) but only run inference within the next 22 s.
     const audioHorizon=360, maxChunks=192;
     let epoch=0, active, pending=[], future=[], cues=[], shown=null;
+    // Only final, same-language Chinese captions enter this session's context.
+    // Keep native source/translation pairs intact for all other languages.
+    let history=[],lastLiveAt=0;
+    const reviewText=msg=>msg.single && /^zh/i.test(api.target()) &&
+      (msg.translation || msg.original || '').trim().slice(0,101);
+    async function revise(msg,previous,next,allowed) {
+      const text=reviewText(msg);
+      if (!text || text.length>100 || !/\p{Script=Han}/u.test(text) || /[ぁ-ヿ가-힣]/u.test(text)) return;
+      const value=await s.review(text,previous,next);
+      if (!valid(s) || s.stream!==stream || !allowed()) return;
+      if (!value) {
+        if (!s.reviewWarned) {s.reviewWarned=true;announce('ReviewSkipped');}
+        return;
+      }
+      if (value!==text) {msg.original=value;msg.translation=value;}
+    }
+    function reviewCue(cue,next='') {
+      if (!s.review || !cue || cue.reviewed || cue.start<=video.currentTime || !cue.sourceText) return;
+      cue.reviewed=true;
+      const generation=epoch;
+      const previous=[];
+      let start=cue.start;
+      for (let k=cues.indexOf(cue)-1;k>=0 && previous.length<6;k--) {
+        const prior=cues[k];
+        if (start-prior.end>3 || prior.end>start+.05 || prior.generation!==epoch) break;
+        if (prior.sourceText) previous.unshift(prior.sourceText);
+        start=prior.start;
+      }
+      revise(cue.msg,previous,next,()=>epoch===generation && cue!==shown &&
+        cue.start>video.currentTime && cues.includes(cue));
+    }
     function display(msg,previous) {
       if (msg.single || (msg.single==null && /^zh/i.test(api.target()) &&
           /\p{Script=Han}/u.test(msg.original) && !/[\u3040-\u30ff\uac00-\ud7af]/u.test(msg.original))) {
@@ -426,7 +511,7 @@ globalThis.createYtbbiVoice = api => {
       const now=video.currentTime;
       const prev=cues.at(-1);
       const gap=prev ? job.start-prev.end : Infinity;
-      if (!finalized && prev && !prev.finalized && prev.start>now && gap>=0 && gap<.55 && job.end-prev.start<=6.5 &&
+      if (!(s.review && msg.single) && !finalized && prev && !prev.finalized && prev.start>now && gap>=0 && gap<.55 && job.end-prev.start<=6.5 &&
           prev.msg.single===msg.single && !!prev.msg.translation===!!msg.translation) {
         const joined=api.joinVoice?.(prev,{start:job.start,end:job.end,msg});
         if (joined) {
@@ -435,7 +520,10 @@ globalThis.createYtbbiVoice = api => {
           return;
         }
       }
-      cues.push({start:job.start,end:job.end,msg,finalized});
+      const text=s.review && reviewText(msg);
+      const sourceText=text && text.length<=100 ? text : '';
+      if (s.review && prev?.generation===epoch) reviewCue(prev,gap>=0 && gap<=3 ? sourceText : '');
+      cues.push({start:job.start,end:job.end,msg,finalized,sourceText,generation:epoch});
       cues=cues.filter(c=>c.end>now-35).slice(-64);
     }
 
@@ -448,6 +536,7 @@ globalThis.createYtbbiVoice = api => {
       const time=performance.now();
       while (ready.length && time-ready[0].queued>5000) ready.shift();
       if (shown || time<holdUntil || !ready.length) return;
+      if (ready[0].reviewing && time-ready[0].reviewStart<1600 && time-ready[0].queued<4000) return;
       const {msg,phrase,preview}=ready.shift();
       // A speculative rewrite can flicker before the final. Keep the
       // readable line if the next guess replaces most of its translation.
@@ -472,6 +561,8 @@ globalThis.createYtbbiVoice = api => {
     function tick() {
       if (!valid(s) || ad() || video.seeking) return;
       const now=video.currentTime;
+      const tail=cues.at(-1);
+      if (s.review && tail?.generation===epoch && tail.start-now<=2*Math.max(1,video.playbackRate || 1)) reviewCue(tail);
       const cue=cues.find(c=>c.start<=now && now<c.end);
       // Protect the last warm-up phrase during handoff, but leave at
       // least 1.2 seconds for the incoming timed line when possible.
@@ -547,7 +638,20 @@ globalThis.createYtbbiVoice = api => {
         else if (!shown && !ambient.test(msg.original.trim()) && !(job.preview && (job.phrase!==phrase ||
             (s.inputLanguage==='zh' && !/\p{Script=Han}/u.test(msg.original))))) {
           ready=ready.filter(item=>item.phrase!==job.phrase);
-          ready.push({msg,phrase:job.phrase,preview:job.preview,queued:job.queued});
+          const item={msg,phrase:job.phrase,preview:job.preview,queued:job.queued};
+          ready.push(item);
+          if (s.review && !job.preview) {
+            const text=reviewText(msg);
+            if (performance.now()-lastLiveAt>9000) history=[];
+            if (text && text.length<=100) {
+              lastLiveAt=performance.now();
+              item.reviewing=true;
+              item.reviewStart=lastLiveAt;
+              revise(msg,history,'',()=>job.epoch===epoch && ready.includes(item))
+                .finally(()=>{item.reviewing=false;});
+              history=[...history,text].slice(-6);
+            }
+          }
           if (ready.length>2) ready.shift();
         }
       }
@@ -576,6 +680,7 @@ globalThis.createYtbbiVoice = api => {
       spoken=tail>0;
     }
     function invalidate(event) {
+      history=[];lastLiveAt=0;
       epoch++;reset();turnaround=0;offset=quiet=0;ready=[];lastLine=null;holdUntil=0;pending=[];shown=null;
       future=event?.type==='seeking' ? future.filter(c=>c.end>video.currentTime && c.start<video.currentTime+audioHorizon) : [];
       for (const job of future) job.epoch=epoch;
@@ -678,8 +783,17 @@ globalThis.createYtbbiVoice = api => {
       }
     }
     let zeroSamples=0;
+    route();
+    if (!s.track) throw Error('Missing audio track');
+    stream.addEventListener?.('addtrack',e=>{
+      if (e.track.kind==='video') audioOnly(e.track);
+      else route(e.track);
+    },options);
+    stream.addEventListener?.('removetrack',()=>route(),options);
     node.onaudioprocess = event => {
       if (!valid(s)) return;
+      s.lastAudio=performance.now();
+      s.audioAt=video.currentTime;
       if (video.paused || video.seeking || ad() || shown) {
         reset();
         return;
@@ -709,8 +823,9 @@ globalThis.createYtbbiVoice = api => {
     };
   }
   // Only an explicit resume click in this same tab can start the next page.
-  if (api.recover && location.pathname==='/watch' && new URL(location.href).searchParams.has('t')) {
-    const initialId=new URL(location.href).searchParams.get('v');
+  if (api.recover && (location.pathname==='/watch' || /^\/live\/[\w-]{11}\/?$/.test(location.pathname)) && new URL(location.href).searchParams.has('t')) {
+    const initialId=location.pathname==='/watch' ? new URL(location.href).searchParams.get('v')
+      : location.pathname.match(/^\/live\/([\w-]{11})\/?$/)?.[1];
     let cancelled=false;
     window.addEventListener('pagehide',()=>{cancelled=true;},{once:true});
     browser.runtime.sendMessage({type:'YTBBI_RESUME_TAKE',id:initialId}).then(ok=>{
@@ -723,12 +838,12 @@ globalThis.createYtbbiVoice = api => {
             api.player()?.classList.contains('ad-showing')) return;
         clearInterval(timer);
         savedSource().then(async source=>{
-          const speech=await storage?.get(['voiceEngine','voiceMode']).catch(()=>({}));
+          const speech=await storage?.get(['voiceEngine','voiceMode','localReview']).catch(()=>({}));
           if (speech?.voiceEngine==='gemini' || (speech?.voiceMode && speech.voiceMode!=='normal')) {
             if (!cancelled && !session && !picker && api.id()===initialId && api.available()) chooseSource();
             return;
           }
-          if (!cancelled && !session && !picker && api.id()===initialId && api.available()) start(source);
+          if (!cancelled && !session && !picker && api.id()===initialId && api.available()) start(source,'','normal',speech?.localReview);
         });
       },350);
     }).catch(()=>{});

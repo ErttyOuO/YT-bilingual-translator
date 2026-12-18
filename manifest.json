@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "YT Bilingual Translator",
-  "version": "0.69.0",
-  "description": "Bilingual subtitles for YouTube and Twitch Live, plus Niconico comment translation.",
+  "version": "0.70.7",
+  "description": "Bilingual subtitles for YouTube, Netflix and Twitch Live, plus Niconico comment translation.",
   "icons": {
     "48": "icons/brand-cc-48.png",
     "96": "icons/brand-cc-96.png",
@@ -42,6 +42,18 @@
   ],
   "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
   "content_scripts": [
+    {
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["netflix-page.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["netflix.js"],
+      "css": ["netflix.css"],
+      "run_at": "document_start"
+    },
     {
       "matches": ["*://*.youtube.com/*"],
       "js": ["voice-buffer.js"],

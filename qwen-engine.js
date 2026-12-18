@@ -91,6 +91,18 @@
     }
   };
 
+  const correct = async (payload) => {
+    // Never download on a transcription request. The popup prepares the model.
+    await prepare();
+    return run('correct', payload, 6000);
+  };
+
+  const releaseCorrection = () => {
+    if (loading || request || clearing || !loaded) return;
+    stopWorker(new Error('QWEN_RELEASED'));
+    state = { phase: 'idle' };
+  };
+
   // These IndexedDB names are used by the pinned WebLLM IndexedDB backend.
   const deleteModelDatabase = (name) => new Promise((resolve, reject) => {
     const deletion = indexedDB.deleteDatabase(name);
@@ -116,5 +128,5 @@
 
   const status = async () => ({ ...state, cached: await hasModel() });
 
-  globalThis.YTBBI_QWEN = Object.freeze({ prepare, translateTexts, clear, status });
+  globalThis.YTBBI_QWEN = Object.freeze({ prepare, translateTexts, correct, releaseCorrection, clear, status });
 })();
