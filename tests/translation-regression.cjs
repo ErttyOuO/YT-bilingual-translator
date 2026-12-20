@@ -60,6 +60,7 @@ function content(options = {}) {
   const env = makeContext();
   if (options.voice) env.context.createYtbbiVoice = api => { env.voice = api; };
   vm.runInContext(fs.readFileSync(path.join(repo, 'lang-codes.js'), 'utf8'), env.context, { filename: 'lang-codes.js' });
+  vm.runInContext(fs.readFileSync(path.join(repo, 'youtube-translation.js'), 'utf8'), env.context);
   let source = fs.readFileSync(path.join(repo, 'content.js'), 'utf8');
   const stubs = {
     isSupportedVideoPage: '() => true', syncActiveVideoContext: '() => false', getVideoId: "() => 'video-a'",
@@ -653,6 +654,75 @@ process.on('exit', () => {
     assert.equal(urls[1].searchParams.has('name'), false);
     return { changes: ['en', 'ja', 'en'], staleReplyDisplayed: false, restoredCorrectCache: true };
   });
+  function youtubeCase(kind = '') {
+    const e = content({ transcript: true, prefetch: true });
+    e.api.state.settings = { ...e.api.state.settings, translationProvider: 'youtube', autoFailover: false };
+    e.api.state.transcriptCues = [];
+    e.mock.track = { languageCode: 'en', kind, baseUrl: 'https://www.youtube.com/api/timedtext?v=video-a&lang=en' + (kind ? '&kind=asr' : '') };
+    e.api.state.observedTimedtextUrls = [e.mock.track.baseUrl + '&fmt=json3&cpn=observed'];
+    return e;
+  }
+  const timed = (start, text) => ({ tStartMs: start, dDurationMs: 3000, segs: [{ utf8: text }] });
+  const jsonTrack = events => ({ ok: true, json: async () => ({ events }) });
+
+  await test('youtube_asr_translated_without_native_chinese_or_text_calls', async () => {
+    const e = youtubeCase('asr');
+    const urls = [];
+    e.context.fetch = async (url, init) => {
+      urls.push(url);
+      assert.equal(init.credentials, 'include');
+      return jsonTrack(urls.length === 1 ? [timed(0, 'Hello there.'), timed(3000, 'Hello there.')]
+        : [timed(0, '這裡是第一句。這裡是第二句。')]);
+    };
+    await e.api.ensureTranscriptForCurrentVideo();
+    const source = e.api.state.observedTimedtextUrls[0];
+    assert.deepEqual(urls, [source, source + '&tlang=zh-Hant']);
+    for (const ms of [500, 3500, 500]) {
+      e.mock.currentMs = ms;
+      e.api.handleCaptionChange();
+      assert.equal(e.mock.overlays.at(-1).translation, ms === 500 ? '這裡是第一句。' : '這裡是第二句。');
+    }
+    await e.clock.advance(500);
+    assert.equal(e.mock.sends, 0);
+    assert.equal(urls.length, 2);
+    return { seeks: 2, requests: urls.length };
+  });
+  await test('youtube_empty_translation_respects_disabled_failover', async () => {
+    const e = youtubeCase();
+    e.context.fetch = async url => jsonTrack(url.includes('tlang') ? [] : [timed(0, 'Original.')]);
+    await e.api.ensureTranscriptForCurrentVideo();
+    e.api.handleCaptionChange();
+    await e.clock.advance(500);
+    assert.equal(e.mock.overlays.at(-1).original, 'Original.');
+    assert.equal(e.api.state.youtubeTrack, 'failed');
+    assert.equal(e.mock.sends, 0);
+    return { fallbackRequests: 0 };
+  });
+  await test('youtube_failed_track_allows_free_fallback_only', async () => {
+    const e = youtubeCase();
+    e.api.state.settings.autoFailover = true;
+    e.context.fetch = async url => jsonTrack(url.includes('tlang') ? [] : [timed(0, 'Original.')]);
+    await e.api.ensureTranscriptForCurrentVideo();
+    e.api.handleCaptionChange();
+    await e.clock.advance(500);
+    assert.ok(e.mock.sends > 0);
+    assert.deepEqual(Array.from(background().api.getProviderOrder(e.api.state.settings)), ['google-dict', 'mymemory']);
+    return { freeFallback: true };
+  });
+  await test('youtube_late_translation_cannot_replace_new_video', async () => {
+    const e = youtubeCase();
+    const pending = deferred();
+    e.context.fetch = async url => url.includes('tlang') ? pending.promise : jsonTrack([timed(0, 'Old.')]);
+    const loading = e.api.ensureTranscriptForCurrentVideo();
+    await pump();
+    e.api.resetTranscriptState();
+    pending.resolve(jsonTrack([timed(0, '舊影片。')]));
+    await loading;
+    assert.equal(e.api.state.transcriptCues.length, 0);
+    assert.equal(e.api.state.youtubeTrack, '');
+    return { stale: false };
+  });
+
   await test('track_switch_clears_old_retry_and_matches_native_translation_variant', async () => {
     const e = content({ transcript: true, trackSelection: true });
     const state = e.api.state;

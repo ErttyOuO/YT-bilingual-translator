@@ -41,7 +41,7 @@ RUNTIME_FILES = [
     'vendor/bergamot/README.md',
     'voice.js', 'voice-buffer.js',
     'voice-background.js',
-    'content.js',
+    'youtube-translation.js', 'content.js',
     'content.css', 'caption-style.css',
     'page-bridge.js',
     'niconico-content.js',

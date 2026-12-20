@@ -162,6 +162,7 @@
     lookupAbortSeq: 0,
     lastLookupEntry: null,
     transcriptKey: '',
+    youtubeTrack: '',
     transcriptLoadingKey: '',
     transcriptLoadStartedAt: 0,
     transcriptRetryAfter: 0,
@@ -1152,6 +1153,7 @@
   const applySettingsToDom = () => {
     const root = document.documentElement;
     root.classList.toggle('ytbbi-shorts-mode', isShortsPage());
+    root.classList.toggle('ytbbi-bilingual-enabled', isYouTubeBilingualEnabled() && !voice?.active);
     root.classList.toggle('ytbbi-outline', state.settings.captionStyle === 'outline');
     root.style.setProperty('--ytbbi-font-size', `${state.settings.fontSize}px`);
     root.style.setProperty('--ytbbi-bottom', `${state.settings.bottomPercent}%`);
@@ -1920,6 +1922,7 @@
     state.trackProbeAfter = 0;
     invalidateUpcomingPrefetch({ stopActive });
     state.transcriptKey = '';
+    state.youtubeTrack = '';
     state.transcriptLoadingKey = '';
     state.transcriptLoadStartedAt = 0;
     state.transcriptSeq += 1;
@@ -2031,7 +2034,7 @@
       if (!/\/api\/timedtext|\/timedtext/.test(url.pathname)) return;
       const value = url.toString();
       state.observedTimedtextUrls = [value, ...state.observedTimedtextUrls.filter((item) => item !== value)].slice(0, 12);
-      log('observed timedtext url', value.slice(0, 120));
+      log('observed timedtext', url.searchParams.get('lang'));
     } catch (_error) {
       // Ignore malformed URL.
     }
@@ -2656,7 +2659,7 @@
     const visibleStyledTexts = blocks.flatMap(box => box.lines.map(line => line.text)).filter(Boolean);
     // A seek can land on a very short cue. Never wait for an entire batch
     // of future credits before requesting the currently visible dialogue.
-    if (!same && showTranslation && !state.subtitleWait) {
+    if (!same && showTranslation && !state.subtitleWait && !ownsYouTubeTranslation()) {
       for (const text of new Set(visibleStyledTexts)) {
         const key = 'styled|' + text;
         if (getDisplayCachedTranslation(text) || state.displayTranslationInflight.has(makeDisplayTranslationKey(text))
@@ -3136,27 +3139,58 @@
   };
 
 
-  const fetchTranscriptCues = async (track, signal) => {
+  const wantsYouTubeTrack = () => state.settings.translationProvider === 'youtube'
+    && !isShortsPage() && !state.pagePlayerResponse?.videoDetails?.isLive;
+
+  // Until the track request fails, neither foreground nor prefetch may send
+  // subtitle text to a fallback provider.
+  const ownsYouTubeTranslation = () => wantsYouTubeTrack()
+    && !(state.youtubeTrack === 'failed' && state.settings.autoFailover !== false);
+
+  const isLocalTimedtext = url => url.origin === new URL(location.href).origin
+    && url.protocol === 'https:' && url.pathname === '/api/timedtext'
+    && url.searchParams.get('v') === getVideoId();
+
+  const loadYouTubePairs = async (fetched, track, signal) => {
+    const url = new URL(fetched.requestUrl);
+    if (!isLocalTimedtext(url) || url.searchParams.has('tlang') || track.isTranslatable === false) return null;
+    const target = getCaptionTargetLang();
+    const language = ({ 'zh-TW': 'zh-Hant', 'zh-CN': 'zh-Hans', 'pt-BR': 'pt' })[target] || target;
+    const translated = await fetchTranscriptCues({
+      ...track, baseUrl: url.href + '&tlang=' + encodeURIComponent(language)
+    }, signal, true);
+    if (LANG.baseLanguage(target) === 'zh' && !translated.rawCues.some(c => /\p{Script=Han}/u.test(c.text))) return null;
+    return globalThis.YTBBIYouTubePair(fetched.rawCues, translated.rawCues);
+  };
+
+  const fetchTranscriptCues = async (track, signal, translationOnly = false) => {
     const attempts = [];
     const trackParams = getTrackParams(track);
+    const youtube = wantsYouTubeTrack();
+    if (translationOnly) attempts.push(track.baseUrl);
     try {
-      const url = addTimedtextTokenHints(new URL(track.baseUrl));
-      url.searchParams.set('fmt', 'json3');
-      attempts.push(url.toString());
+      if (!translationOnly) {
+        const url = addTimedtextTokenHints(new URL(track.baseUrl));
+        url.searchParams.set('fmt', 'json3');
+        attempts.push(url.toString());
+      }
     } catch (_error) {
       // Ignore bad base URL.
     }
 
-    for (const observed of state.observedTimedtextUrls) {
+    const observedUrls = youtube ? state.observedTimedtextUrls.slice().reverse() : state.observedTimedtextUrls;
+    for (const observed of translationOnly ? [] : observedUrls) {
       try {
         const url = new URL(observed);
         if (url.searchParams.get('v') !== getVideoId()) continue;
         if (url.searchParams.get('lang') && track.languageCode && url.searchParams.get('lang') !== track.languageCode) continue;
         if ((url.searchParams.get('kind') || '') !== (track.kind || trackParams?.get('kind') || '')) continue;
         if (url.searchParams.get('tlang') !== trackParams?.get('tlang') || url.searchParams.get('name') !== trackParams?.get('name')) continue;
-        url.searchParams.set('fmt', 'json3');
+        if (youtube && !isLocalTimedtext(url)) continue;
+        if (url.searchParams.get('fmt') !== 'json3') url.searchParams.set('fmt', 'json3');
         if (track.languageCode && !url.searchParams.get('lang')) url.searchParams.set('lang', track.languageCode);
-        attempts.push(url.toString());
+        if (youtube) attempts.unshift(url.href);
+        else attempts.push(url.href);
       } catch (_error) {
         // Ignore malformed observed URL.
       }
@@ -3173,9 +3207,10 @@
         const data = await Promise.race([
           (async () => {
             const response = await fetch(requestUrl, {
-              method: 'GET', credentials: 'omit', cache: 'force-cache', signal: controller.signal
+              method: 'GET', credentials: youtube && isLocalTimedtext(new URL(requestUrl)) ? 'include' : 'omit',
+              redirect: youtube ? 'error' : 'follow', cache: 'force-cache', signal: controller.signal
             });
-            if (!response.ok) throw new Error(`Timedtext fetch failed: ${response.status}`);
+            if (!response.ok) throw Object.assign(new Error(`Timedtext fetch failed: ${response.status}`), { status: response.status });
             return response.json();
           })(),
           new Promise((_resolve, reject) => {
@@ -3190,6 +3225,7 @@
           : [];
         return { data, rawCues, tokenSegments, format, requestUrl };
       } catch (error) {
+        if (youtube && error.status === 429) throw error;
         lastError = error;
       } finally {
         clearTimeout(timer);
@@ -3217,7 +3253,14 @@
       tracks = getCaptionTracks();
     }
     const track = chooseCaptionTrack(tracks, captionText || state.lastCaptionText);
-    if (!track?.baseUrl) return;
+    if (!track?.baseUrl) {
+      if (wantsYouTubeTrack() && !state.youtubeTrack && !state.transcriptLoadingKey) {
+        state.youtubeTrack = 'failed';
+        state.currentStableCaptionKey = '';
+        scheduleCaptionRead();
+      }
+      return;
+    }
     const trackParams = getTrackParams(track);
     if (!trackParams) return;
     // Identify the actual track, without rotating URL signatures/tokens.
@@ -3230,6 +3273,7 @@
     state.transcriptFetchController = controller;
 
     const seq = ++state.transcriptSeq;
+    if (wantsYouTubeTrack()) state.youtubeTrack = '';
     state.transcriptLoadingKey = requestedKey;
     state.transcriptLoadStartedAt = Date.now();
 
@@ -3248,7 +3292,19 @@
       } else if (!styled && !isAutoTrack && state.settings.mergeManualCaptions !== false && !isCaptionInTargetLanguage(trackLang)) {
         segmented = mergeManualCues(rawCues);
       }
-      const cues = styled ? styledTimeline(fetched.data.events, fetched.data.pens) : normalizeTranscriptCueWindows(segmented);
+      let pairs = null;
+      if (wantsYouTubeTrack() && state.settings.showTranslation && !isCaptionInTargetLanguage(trackLang)) {
+        if (!styled && !getTrackTranslationLanguage(track)) {
+          try {
+            pairs = await loadYouTubePairs(fetched, track, controller.signal);
+          } catch (error) {
+            log('YouTube translation unavailable', error.name);
+          }
+        }
+        if (seq !== state.transcriptSeq || getVideoId() !== videoId) return;
+        state.youtubeTrack = pairs ? 'ready' : 'failed';
+      }
+      const cues = pairs || (styled ? styledTimeline(fetched.data.events, fetched.data.pens) : normalizeTranscriptCueWindows(segmented));
       state.styledTrack = styled;
       state.transcriptKey = requestedKey;
       state.transcriptLoadingKey = '';
@@ -3270,6 +3326,11 @@
       if (seq !== state.transcriptSeq) return;
       state.transcriptLoadingKey = '';
       state.transcriptLoadStartedAt = 0;
+      if (wantsYouTubeTrack()) {
+        state.youtubeTrack = 'failed';
+        state.currentStableCaptionKey = '';
+        scheduleCaptionRead();
+      }
       state.transcriptRetryAfter = Date.now() + 3000;
       log('timedtext unavailable', error);
     } finally {
@@ -3713,6 +3774,7 @@
   };
 
   const scheduleUpcomingPrefetch = (captionText, { immediate = false } = {}) => {
+    if (ownsYouTubeTranslation()) return;
     if (state.prefetchTimer && !immediate) return;
     clearTimeout(state.prefetchTimer);
     state.prefetchTimer = setTimeout(async () => {
@@ -3721,6 +3783,7 @@
         if (!isYouTubeBilingualEnabled() || !state.settings.showTranslation || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
         await ensureTranscriptForCurrentVideo(captionText || state.lastCaptionText);
         if (!isYouTubeBilingualEnabled() || !state.settings.showTranslation || shouldBlockOverlayBecauseNativeCaptionsOff() || isCaptionInTargetLanguage()) return;
+        if (ownsYouTubeTranslation()) return;
         const localQwen = state.settings.translationProvider === 'qwen';
         if (getVideoElement()?.seeking || state.transcriptPrefetchingKeys.size) return;
         const upcomingCues = getUpcomingCueTexts();
@@ -3997,6 +4060,11 @@
       return;
     }
 
+    if (ownsYouTubeTranslation()) {
+      showOverlay({ original, translation: state.lastTranslatedText,
+        status: state.youtubeTrack === 'failed' ? t('youtubeUnavailable') : '' });
+      return;
+    }
     const cached = getDisplayCachedTranslation(original);
     if (cached) {
       clearTimeout(state.translationStatusTimer);
@@ -4064,6 +4132,7 @@
   };
 
   const refreshCurrentTranslation = () => {
+    if (ownsYouTubeTranslation()) return;
     const original = state.lastCaptionText;
     if (!original || !isYouTubeBilingualEnabled() || !state.settings.showTranslation || shouldBlockOverlayBecauseNativeCaptionsOff()) return;
     if (isCaptionInTargetLanguage()) return;
@@ -4114,8 +4183,21 @@
       }
     }
     clearStyledCaptions();
+    if (state.youtubeTrack === 'ready' && wantsYouTubeTrack()) {
+      const index = findCurrentCueIndex();
+      const cue = state.transcriptCues[index];
+      if (!cue) {
+        if (state.lastCaptionText) clearCaptionDisplayState();
+        return;
+      }
+      state.lastCaptionText = cue.text;
+      state.lastTranslatedText = cue.translation;
+      state.lastHandledVideoTimeMs = getVideoCurrentMs();
+      showOverlay({ original: cue.text, translation: cue.translation });
+      return;
+    }
     const nowMsForPauseGuard = getVideoCurrentMs();
-    if (isVideoPaused() && state.lastCaptionText && Math.abs(nowMsForPauseGuard - state.lastHandledVideoTimeMs) < 140) {
+    if ((!wantsYouTubeTrack() || state.currentStableCaptionKey) && isVideoPaused() && state.lastCaptionText && Math.abs(nowMsForPauseGuard - state.lastHandledVideoTimeMs) < 140) {
       // When a video is paused, YouTube may still mutate caption DOM or our
       // transcript watcher may fire. Do not advance to future transcript cues
       // unless the user actually seeks to a different timestamp.
@@ -4664,6 +4746,9 @@
   const applyDisplayOnlySettingsChange = async () => {
     const wasShowingTranslation = state.settings.showTranslation;
     state.settings = await storageGet();
+    if (wantsYouTubeTrack() && !wasShowingTranslation && state.settings.showTranslation && !state.youtubeTrack) {
+      resetTranscriptState();
+    }
     if (!isYouTubeBilingualEnabled()) voice?.stop();
     voice?.refresh(state.playerToggleButton);
     applySettingsToDom();
@@ -4690,7 +4775,8 @@
   const onSettingsChanged = async () => {
     const settings = await storageGet();
     const providerChanged = settings.translationProvider !== state.settings.translationProvider;
-    const keepTimeline = state.transcriptCues.length > 0 && state.transcriptVideoId === getVideoId()
+    const keepTimeline = settings.translationProvider !== 'youtube' && state.settings.translationProvider !== 'youtube'
+      && state.transcriptCues.length > 0 && state.transcriptVideoId === getVideoId()
       && (state.transcriptIsAuto || isCaptionInTargetLanguage() === isCaptionInTargetLanguage(state.transcriptTrackLang, settings.targetLang))
       && settings.mergeManualCaptions === state.settings.mergeManualCaptions
       && settings.stableAutoCaptions === state.settings.stableAutoCaptions;

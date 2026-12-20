@@ -124,10 +124,56 @@
     return null;
   };
 
+  // Only inspect the opening selection. YouTube can carry an auto-translation
+  // over to a different video even when the source track is already suitable.
+  let openingVideo = '';
+  let openingHandled = false;
+  const syncOpeningVideo = () => {
+    const id = location.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/)?.[1]
+      || new URLSearchParams(location.search).get('v') || '';
+    if (openingVideo !== id) {
+      openingVideo = id;
+      openingHandled = false;
+    }
+  };
+
+  const restoreOpeningSource = (player, response, selected) => {
+    syncOpeningVideo();
+    if (openingHandled || !openingVideo || openingVideo !== response?.videoDetails?.videoId ||
+        player?.classList?.contains('ad-showing') || !selected ||
+        !document.documentElement.classList.contains('ytbbi-bilingual-enabled')) return;
+    const cc = player.querySelector('.ytp-subtitles-button');
+    if (cc?.getAttribute('aria-pressed') !== 'true' || cc.disabled) return;
+    const params = selected.baseUrl ? new URL(selected.baseUrl, location.href).searchParams : null;
+    const lang = selected.languageCode || params?.get('lang');
+    const id = selected.vssId || selected.vss_id;
+    if (!lang && !id) return;
+    const translation = selected.translationLanguage;
+    const target = typeof translation === 'string' ? translation : translation?.languageCode;
+    if (!target && !params?.get('tlang')) {
+      openingHandled = true;
+      return;
+    }
+    const tracks = response.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    if (!Array.isArray(tracks)) return;
+    const kind = selected.kind || params?.get('kind') || '';
+    const source = tracks.find(track => id && (track.vssId === id || track.vss_id === id))
+      || tracks.find(track => track.languageCode === lang && (track.kind || '') === kind);
+    if (!source?.languageCode || source.translationLanguage || /[?&]tlang=/.test(source.baseUrl)) return;
+    openingHandled = true;
+    player.setOption?.('captions', 'track', { ...source });
+    return true;
+  };
+
   const sendPlayerData = (requestId = '') => {
     const player = findPlayer();
     const playerResponse = getPlayerResponse(player);
-    const selectedTrack = getSelectedTrack(player);
+    let selectedTrack = getSelectedTrack(player);
+    try {
+      if (restoreOpeningSource(player, playerResponse, selectedTrack)) selectedTrack = getSelectedTrack(player);
+    } catch (_error) {
+      // Unsupported player versions should still report their current track.
+    }
     const shortsMatch = location.pathname.match(/^\/shorts\/([^/?#]+)/);
     const videoId = playerResponse?.videoDetails?.videoId || (shortsMatch?.[1] ? decodeURIComponent(shortsMatch[1]) : '') || new URLSearchParams(location.search).get('v') || '';
     const key = JSON.stringify({
@@ -163,6 +209,11 @@
     if (window.__YTBBI_NETWORK_OBSERVER_INSTALLED__) return;
     window.__YTBBI_NETWORK_OBSERVER_INSTALLED__ = true;
 
+    // The player may already have loaded CC before document_idle.
+    for (const resource of window.performance?.getEntriesByType?.('resource') || []) {
+      if (resource.name.startsWith(location.origin + '/api/timedtext?')) postTimedtextUrl(resource.name);
+    }
+
     const originalFetch = window.fetch;
     if (typeof originalFetch === 'function') {
       window.fetch = function patchedFetch(input, init) {
@@ -195,7 +246,18 @@
   });
 
   window.addEventListener('click', (event) => {
-    if (event.target?.closest?.('.ytp-settings-menu, .ytp-subtitles-button')) setTimeout(sendPlayerData, 0);
+    if (event.target?.closest?.('.ytp-settings-menu, .ytp-subtitles-button')) {
+      syncOpeningVideo();
+      if (event.isTrusted) openingHandled = true;
+      setTimeout(sendPlayerData, 0);
+    }
+  }, true);
+
+  window.addEventListener('keydown', (event) => {
+    if (event.isTrusted && event.code === 'KeyC' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      syncOpeningVideo();
+      openingHandled = true;
+    }
   }, true);
 
   installNetworkObserver();

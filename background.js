@@ -1397,7 +1397,7 @@
   const getProviderOrder = (settings) => {
     const provider = settings.translationProvider || 'auto-free';
     const failover = settings.autoFailover !== false;
-    if (provider === 'auto-free') return AUTO_FREE_ORDER.slice();
+    if (provider === 'auto-free' || provider === 'youtube') return AUTO_FREE_ORDER.slice();
     if (provider === 'qwen') return ['qwen'];
     // Local translation never sends subtitles to a server unless the user
     // explicitly enabled the cloud fallback for it.

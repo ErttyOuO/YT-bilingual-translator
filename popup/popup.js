@@ -235,9 +235,11 @@
   const updateProviderUi = () => {
     const provider = $('translationProvider').value;
     document.body.dataset.provider = provider;
+    $('testTranslation').disabled = provider === 'youtube';
     const help = $('providerHelp');
     const providerHelpKey = {
       'auto-free': 'providerHelpAutoFree',
+      youtube: 'providerHelpYouTube',
       'deepl': 'providerHelpDeepL',
       'microsoft-azure': 'providerHelpAzure',
       'bergamot': 'providerHelpBergamot',

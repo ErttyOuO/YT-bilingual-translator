@@ -23,6 +23,7 @@ jobs:
           node --check voice.js
           node --check live-asr.js
           node --check content.js
+          node --check youtube-translation.js
           node --check twitch-content.js
           node --check page-bridge.js
           node --check niconico-content.js
@@ -36,6 +37,7 @@ jobs:
       - name: Check subtitle translation regressions
         run: |
           node tests/translation-regression.cjs
+          node tests/youtube-opening-cc.cjs
           node tests/niconico-regression.cjs
           node tests/voice-phrases.cjs
           node tests/voice-recovery.cjs
