@@ -76,6 +76,7 @@ h2 { font-size: 14px; }
 
 .grid2 { grid-template-columns: 1fr 1fr; }
 .full { grid-column: 1 / -1; }
+#fixedCcField[hidden] { display: none; }
 
 .field, .range { display: grid; gap: 6px; font-size: 13px; color: #25352e; }
 .field span, .range span { font-weight: 700; }

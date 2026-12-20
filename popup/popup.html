@@ -405,6 +405,12 @@
         <label class="check"><input id="hideNativeCaptions" type="checkbox" /> <span data-i18n="hideNativeCaptions">隱藏 YouTube 原字幕</span></label>
         <label class="check full"><input id="requireNativeCaptions" type="checkbox" /> <span data-i18n="requireNativeCaptions">只在 YouTube CC 字幕啟用時顯示外掛字幕</span></label>
         <label class="check full"><input id="autoEnableNativeCaptions" type="checkbox" /> <span data-i18n="autoEnableNativeCaptions">開啟外掛字幕時自動啟用 YouTube CC</span></label>
+        <label class="check full"><input id="fixedCcEnabled" type="checkbox" /> <span data-i18n="fixedCcEnabled">固定 YouTube 原始 CC 語言</span></label>
+        <label class="field full" id="fixedCcField" hidden>
+          <span data-i18n="fixedCcLanguage">原始 CC 語言</span>
+          <select id="fixedCcLanguage" class="target-language-select"></select>
+          <small data-i18n="fixedCcHint">優先選人工字幕，其次是自動產生字幕，最後才用 YouTube 自動翻譯。第二行翻譯語言另行設定。</small>
+        </label>
         <label class="check"><input id="stableAutoCaptions" type="checkbox" /> <span data-i18n="stableAutoCaptions">自動字幕穩定分段</span></label>
         <label class="check full"><input id="mergeManualCaptions" type="checkbox" /> <span data-i18n="mergeManualCaptions">手動字幕合併成完整句子再翻譯</span></label>
         <label class="check full"><input id="transcriptFirstMode" type="checkbox" /> <span data-i18n="transcriptFirstMode">優先使用完整字幕資料，不依賴畫面字幕跳字</span></label>

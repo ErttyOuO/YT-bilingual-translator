@@ -23,6 +23,8 @@
     hideNativeCaptions: true,
     requireNativeCaptions: true,
     autoEnableNativeCaptions: false,
+    fixedCcEnabled: false,
+    fixedCcLanguage: 'en',
     captionStyle: 'box',
     fontSize: 18,
     bottomPercent: 12,
@@ -152,6 +154,7 @@
     'hideNativeCaptions',
     'requireNativeCaptions',
     'autoEnableNativeCaptions',
+    'fixedCcEnabled', 'fixedCcLanguage',
     'stableAutoCaptions',
     'mergeManualCaptions',
     'transcriptFirstMode',
@@ -653,6 +656,8 @@
     showTranslation: $('showTranslation').checked,
     hideNativeCaptions: $('enabled').checked,
     requireNativeCaptions: $('requireNativeCaptions') ? $('requireNativeCaptions').checked : true,
+    fixedCcEnabled: $('fixedCcEnabled').checked,
+    fixedCcLanguage: $('fixedCcLanguage').value || DEFAULT_SETTINGS.fixedCcLanguage,
     autoEnableNativeCaptions: $('autoEnableNativeCaptions') ? $('autoEnableNativeCaptions').checked : false,
     stableAutoCaptions: $('stableAutoCaptions').checked,
     mergeManualCaptions: $('mergeManualCaptions') ? $('mergeManualCaptions').checked : true,
@@ -711,6 +716,9 @@
     $('hideNativeCaptions').checked = !!settings.enabled;
     $('hideNativeCaptions').disabled = true;
     if ($('requireNativeCaptions')) $('requireNativeCaptions').checked = settings.requireNativeCaptions !== false;
+    $('fixedCcEnabled').checked = !!settings.fixedCcEnabled;
+    $('fixedCcField').hidden = !settings.fixedCcEnabled;
+    $('fixedCcLanguage').value = settings.fixedCcLanguage || DEFAULT_SETTINGS.fixedCcLanguage;
     if ($('autoEnableNativeCaptions')) $('autoEnableNativeCaptions').checked = !!settings.autoEnableNativeCaptions;
     $('stableAutoCaptions').checked = settings.stableAutoCaptions !== false;
     if ($('mergeManualCaptions')) $('mergeManualCaptions').checked = settings.mergeManualCaptions !== false;
@@ -1348,6 +1356,7 @@
         }
         updateRangeLabels();
         if (field === 'uiLanguage') { applyI18n(); renderVocabulary(); }
+        if (field === 'fixedCcEnabled') $('fixedCcField').hidden = !el.checked;
         if (field === 'translationProvider') {
           updateProviderUi();
           refreshFreeEndpoints();

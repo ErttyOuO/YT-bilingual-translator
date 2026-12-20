@@ -124,20 +124,49 @@
     return null;
   };
 
-  // Only inspect the opening selection. YouTube can carry an auto-translation
-  // over to a different video even when the source track is already suitable.
+  // Apply once per video or preference change. Later manual selections win.
   let openingVideo = '';
   let openingHandled = false;
+  let preference = '';
+  const preferredLanguage = () => document.documentElement.getAttribute?.('data-ytbbi-cc-language') || '';
+
+  const languageFamily = code => {
+    const [base, region] = (code || '').toLowerCase().split('-');
+    if (base !== 'zh' || !region) return base;
+    return ['tw', 'hk', 'mo', 'hant'].includes(region) ? 'zh-hant' : 'zh-hans';
+  };
+
+  function choosePreferredTrack(renderer, tracks, source, language) {
+    const family = languageFamily(language);
+    const matches = tracks.filter(track => languageFamily(track.languageCode) === family
+      && !track.translationLanguage && !/[?&]tlang=/.test(track.baseUrl));
+    for (const auto of [false, true]) {
+      const group = matches.filter(track => (track.kind === 'asr') === auto);
+      if (group.length) return group.find(track => track.languageCode === language) || group[0];
+    }
+    const canTranslate = track => track && track.isTranslatable !== false && !track.translationLanguage
+      && !/[?&]tlang=/.test(track.baseUrl);
+    const base = canTranslate(source) ? source : tracks.find(canTranslate);
+    if (!base) return null;
+    const code = ({ 'zh-TW': 'zh-Hant', 'zh-CN': 'zh-Hans', 'pt-BR': 'pt' })[language] || language;
+    const supported = renderer.translationLanguages;
+    const option = supported?.find(item => item.languageCode === code)
+      || supported?.find(item => languageFamily(item.languageCode) === family);
+    if (Array.isArray(supported) && !option) return null;
+    return { ...base, translationLanguage: option || { languageCode: code } };
+  }
   const syncOpeningVideo = () => {
     const id = location.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/)?.[1]
       || new URLSearchParams(location.search).get('v') || '';
-    if (openingVideo !== id) {
+    const next = preferredLanguage();
+    if (openingVideo !== id || preference !== next) {
+      preference = next;
       openingVideo = id;
       openingHandled = false;
     }
   };
 
-  const restoreOpeningSource = (player, response, selected) => {
+  const applyOpeningLanguage = (player, response, selected) => {
     syncOpeningVideo();
     if (openingHandled || !openingVideo || openingVideo !== response?.videoDetails?.videoId ||
         player?.classList?.contains('ad-showing') || !selected ||
@@ -150,18 +179,25 @@
     if (!lang && !id) return;
     const translation = selected.translationLanguage;
     const target = typeof translation === 'string' ? translation : translation?.languageCode;
-    if (!target && !params?.get('tlang')) {
+    if (!preference && !target && !params?.get('tlang')) {
       openingHandled = true;
       return;
     }
-    const tracks = response.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-    if (!Array.isArray(tracks)) return;
+    const renderer = response.captions?.playerCaptionsTracklistRenderer;
+    const tracks = renderer?.captionTracks;
+    if (!Array.isArray(tracks) || !tracks.length) return;
     const kind = selected.kind || params?.get('kind') || '';
     const source = tracks.find(track => id && (track.vssId === id || track.vss_id === id))
       || tracks.find(track => track.languageCode === lang && (track.kind || '') === kind);
-    if (!source?.languageCode || source.translationLanguage || /[?&]tlang=/.test(source.baseUrl)) return;
+    const desired = preference ? choosePreferredTrack(renderer, tracks, source, preference) : source;
+    if (!desired?.languageCode || /[?&]tlang=/.test(desired.baseUrl)) return;
+    if (!preference && desired.translationLanguage) return;
     openingHandled = true;
-    player.setOption?.('captions', 'track', { ...source });
+    const activeTarget = target || params?.get('tlang') || '';
+    if (source === desired && !activeTarget) return;
+    if (activeTarget && desired.translationLanguage?.languageCode === activeTarget &&
+        desired.languageCode === lang && (desired.kind || '') === kind) return;
+    player.setOption?.('captions', 'track', { ...desired });
     return true;
   };
 
@@ -170,7 +206,7 @@
     const playerResponse = getPlayerResponse(player);
     let selectedTrack = getSelectedTrack(player);
     try {
-      if (restoreOpeningSource(player, playerResponse, selectedTrack)) selectedTrack = getSelectedTrack(player);
+      if (applyOpeningLanguage(player, playerResponse, selectedTrack)) selectedTrack = getSelectedTrack(player);
     } catch (_error) {
       // Unsupported player versions should still report their current track.
     }
@@ -248,7 +284,7 @@
   window.addEventListener('click', (event) => {
     if (event.target?.closest?.('.ytp-settings-menu, .ytp-subtitles-button')) {
       syncOpeningVideo();
-      if (event.isTrusted) openingHandled = true;
+      if (event.isTrusted && (!preference || event.target.closest('.ytp-settings-menu'))) openingHandled = true;
       setTimeout(sendPlayerData, 0);
     }
   }, true);
@@ -256,7 +292,7 @@
   window.addEventListener('keydown', (event) => {
     if (event.isTrusted && event.code === 'KeyC' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       syncOpeningVideo();
-      openingHandled = true;
+      if (!preference) openingHandled = true;
     }
   }, true);
 

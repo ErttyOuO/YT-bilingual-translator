@@ -687,6 +687,24 @@ process.on('exit', () => {
     assert.equal(urls.length, 2);
     return { seeks: 2, requests: urls.length };
   });
+  await test('fixed_cc_two_translations_use_single_original_language', async () => {
+    const e = youtubeCase();
+    e.api.state.settings.fixedCcEnabled = true;
+    e.mock.track = { languageCode:'ja', baseUrl:'https://www.youtube.com/api/timedtext?v=video-a&lang=ja&tlang=en' };
+    const urls = [];
+    e.context.fetch = async url => {
+      const params = new URL(url).searchParams;
+      urls.push([params.get('lang'), ...params.getAll('tlang')]);
+      return jsonTrack([timed(0, params.get('tlang') === 'en' ? 'Hello' : '你好')]);
+    };
+    await e.api.ensureTranscriptForCurrentVideo();
+    e.api.handleCaptionChange();
+    assert.deepEqual(urls, [['ja','en'], ['ja','zh-Hant']]);
+    assert.equal(e.mock.overlays.at(-1).original, 'Hello');
+    assert.equal(e.mock.overlays.at(-1).translation, '你好');
+    assert.equal(e.mock.sends, 0);
+    return { urls };
+  });
   await test('youtube_empty_translation_respects_disabled_failover', async () => {
     const e = youtubeCase();
     e.context.fetch = async url => jsonTrack(url.includes('tlang') ? [] : [timed(0, 'Original.')]);

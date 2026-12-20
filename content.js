@@ -16,6 +16,8 @@
     hideNativeCaptions: true,
     requireNativeCaptions: true,
     autoEnableNativeCaptions: false,
+    fixedCcEnabled: false,
+    fixedCcLanguage: 'en',
     captionStyle: 'box',
     fontSize: 18,
     bottomPercent: 12,
@@ -1153,6 +1155,8 @@
   const applySettingsToDom = () => {
     const root = document.documentElement;
     root.classList.toggle('ytbbi-shorts-mode', isShortsPage());
+    if (state.settings.fixedCcEnabled) root.setAttribute('data-ytbbi-cc-language', state.settings.fixedCcLanguage);
+    else root.removeAttribute('data-ytbbi-cc-language');
     root.classList.toggle('ytbbi-bilingual-enabled', isYouTubeBilingualEnabled() && !voice?.active);
     root.classList.toggle('ytbbi-outline', state.settings.captionStyle === 'outline');
     root.style.setProperty('--ytbbi-font-size', `${state.settings.fontSize}px`);
@@ -3153,11 +3157,16 @@
 
   const loadYouTubePairs = async (fetched, track, signal) => {
     const url = new URL(fetched.requestUrl);
-    if (!isLocalTimedtext(url) || url.searchParams.has('tlang') || track.isTranslatable === false) return null;
+    if (!isLocalTimedtext(url) || track.isTranslatable === false) return null;
+    // A translated first line and the second line must both originate
+    // from the underlying CC. Never chain two machine translations.
+    const translatedSource = url.searchParams.has('tlang');
+    if (translatedSource) url.searchParams.delete('tlang');
     const target = getCaptionTargetLang();
     const language = ({ 'zh-TW': 'zh-Hant', 'zh-CN': 'zh-Hans', 'pt-BR': 'pt' })[target] || target;
+    const wantOriginal = translatedSource && LANG.isSameLanguage(track.languageCode, target);
     const translated = await fetchTranscriptCues({
-      ...track, baseUrl: url.href + '&tlang=' + encodeURIComponent(language)
+      ...track, baseUrl: wantOriginal ? url.href : url.href + '&tlang=' + encodeURIComponent(language)
     }, signal, true);
     if (LANG.baseLanguage(target) === 'zh' && !translated.rawCues.some(c => /\p{Script=Han}/u.test(c.text))) return null;
     return globalThis.YTBBIYouTubePair(fetched.rawCues, translated.rawCues);
@@ -3294,7 +3303,7 @@
       }
       let pairs = null;
       if (wantsYouTubeTrack() && state.settings.showTranslation && !isCaptionInTargetLanguage(trackLang)) {
-        if (!styled && !getTrackTranslationLanguage(track)) {
+        if (!styled && (!getTrackTranslationLanguage(track) || state.settings.fixedCcEnabled)) {
           try {
             pairs = await loadYouTubePairs(fetched, track, controller.signal);
           } catch (error) {

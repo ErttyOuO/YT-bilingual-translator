@@ -9,7 +9,7 @@
 **原文和譯文上下對照，點一下字幕就能查單字、聽發音、收藏例句。**
 
 [![Firefox Add-ons](https://img.shields.io/badge/Firefox-安裝擴充功能-FF7139?logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)
-[![原始碼版本](https://img.shields.io/badge/原始碼-v0.75.0-127B65)](CHANGELOG.md)
+[![原始碼版本](https://img.shields.io/badge/原始碼-v0.76.0-127B65)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-38536B)](LICENSE)
 
 [English](docs/languages/README.en.md) · [简体中文](docs/languages/README.zh-CN.md) · [日本語](docs/languages/README.ja.md) · [한국어](docs/languages/README.ko.md) · [Español](docs/languages/README.es.md)
@@ -108,6 +108,10 @@
 
 [查看完整展示與影片來源 →](docs/STYLED_CAPTIONS.md) · <sub>Firefox 測試版實拍，商店版功能可能不同。</sub>
 
+## 固定 YouTube 原始 CC 語言
+
+在「顯示」勾選「固定 YouTube 原始 CC 語言」並指定語言。預設關閉，開啟時預選英文。雙語字幕和 CC 開啟後，每部影片依序選擇指定語言的人工字幕、自動產生字幕、YouTube 自動翻譯。若無可翻譯字幕則維持現狀。當次手動切換仍會保留，下一部影片重新套用偏好。第二行的翻譯目標可獨立設定。
+
 ## YouTube 自動翻譯（實驗性）
 
 在「翻譯方式」選擇「YouTube 自動翻譯」，選定目標語言並開啟一般影片的原始 CC。即使影片只有英文自動字幕，也能嘗試取得繁體中文。外掛會按時間分組，依逐詞時間及標點分配譯文。對照結果可能有空窗、斷句或語意錯位。
@@ -119,7 +123,7 @@
 **平常看有字幕的影片**　使用 Firefox 140 以上的桌面版，從 [Firefox Add-ons 安裝](https://addons.mozilla.org/zh-TW/firefox/addon/youtube%E9%9B%99%E8%AA%9E%E5%AD%97%E5%B9%95%E7%BF%BB%E8%AD%AF/)。安裝後請依圖解指南開啟 CC 並確認雙語按鈕為綠色。
 
 <details>
-<summary>在 Firefox 暫時載入 v0.75.0 原始碼測試版</summary>
+<summary>在 Firefox 暫時載入 v0.76.0 原始碼測試版</summary>
 
 商店簽署版可能與這份原始碼不同。請下載並解壓縮整個專案。
 

@@ -19,6 +19,8 @@
     hideNativeCaptions: true,
     requireNativeCaptions: true,
     autoEnableNativeCaptions: false,
+    fixedCcEnabled: false,
+    fixedCcLanguage: 'en',
     captionStyle: 'box',
     fontSize: 18,
     bottomPercent: 12,
